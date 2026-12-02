@@ -8,6 +8,7 @@ import { money, signedPercent } from "@/app/format";
 import { LeaseChat } from "@/app/LeaseChat";
 import { RecommendationList } from "@/app/RecommendationList";
 import { SaveAnalysisButton } from "@/app/SaveAnalysisButton";
+import { TenantThreads, ThreadsTeaser } from "@/app/TenantThreads";
 import { listAnalysesAction } from "@/app/savedAnalysisActions";
 import type { RankableAnalysis } from "@/domain/rank";
 import { browserAnalysisStore, dangerFlags, loadAnalysis } from "./analysisStore";
@@ -18,6 +19,7 @@ const LINKS = [
   ["/analysis/market", "Market"],
   ["/analysis/ownership", "Ownership"],
   ["/analysis/scam", "Scam warning"],
+  ["/analysis/threads", "Tenant threads"],
 ] as const;
 
 export function AnalysisView({
@@ -81,6 +83,7 @@ export function OverviewBody({ analysis }: { analysis: Analysis }) {
         <Fact label="COLUMBUS MARKET" value={analysis.market.verdict.replaceAll("_", " ")} note="Sample comps and HUD FY2026 FMR" href="/analysis/market" />
         <Fact label="OWNER ON RECORD" value={analysis.ownership.status.replaceAll("_", " ")} note={analysis.ownership.detail} href="/analysis/ownership" />
       </div>
+      <ThreadsTeaser address={analysis.terms.address} />
       <Button nativeButton={false} render={<Link href="/analysis/scam" />}>
         {dangerFlags(analysis).length === 0 ? "No scam warning in this text" : "Read the scam warning →"}
       </Button>
@@ -284,6 +287,14 @@ export function ScamPageBody() {
   return (
     <AnalysisView title="Would you send money first?" kicker="SCAM WARNING">
       {(analysis) => <ScamBody analysis={analysis} />}
+    </AnalysisView>
+  );
+}
+
+export function ThreadsPageBody() {
+  return (
+    <AnalysisView title="What tenants say about this building." kicker="TENANT THREADS">
+      {(analysis) => <TenantThreads address={analysis.terms.address} />}
     </AnalysisView>
   );
 }

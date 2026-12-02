@@ -43,3 +43,11 @@ Chatbot, preference filters, recommendations, applicant quizzes, profile validat
 ## Accounts: email and password
 
 Sign-up and log-in use Supabase email and password with confirmation on. A new account is not active until the student opens the link and then logs in. The analyzer on `/` stays available without an account.
+
+## Tenant threads: a listing is a building, authors are anonymous
+
+Threads hang off a `listings` row keyed by the normalized street address (`listingRef` in `src/domain/threads.ts`), so every unit at "2115 Summit St" shares one conversation. Landlord and management problems are building-wide, and per-unit threads would leave most of them empty. `parcel_id` is there for when the county lookup matches.
+
+Authors are anonymous to everyone, including other signed-in students. The base tables grant no read on `author_id`; reads go through the `thread_feed` and `thread_reply_feed` views, which expose only a `mine` flag. Anyone can read, including signed-out visitors. Posting, replying and deleting need an account, and only the author can delete. Deleting a thread removes its replies. There is no editing.
+
+Server actions in `src/app/threadActions.ts`, not REST routes, to match the rest of the app. The Swagger paths in the planning schema map one to one onto these actions if a REST surface is needed later. Rate limits (10 threads and 30 replies per author per hour) live in a Postgres trigger so they also hold against direct calls with the anon key.

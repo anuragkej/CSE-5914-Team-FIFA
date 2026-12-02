@@ -2,6 +2,7 @@ import { createServerClient, type CookieMethodsServer } from "@supabase/ssr";
 import { cookies } from "next/headers";
 import { NextResponse, type NextRequest } from "next/server";
 import { createAuth, type Auth, type AuthClient } from "@/domain/auth";
+import { devAuthClient, devAuthEnabled } from "./devAuth";
 import {
   isAnalysis,
   memoryAnalysisStore,
@@ -10,6 +11,16 @@ import {
   type AnalysisStore,
   type SavedAnalysisRecord,
 } from "@/domain/savedAnalyses";
+import {
+  memoryThreadStore,
+  RateLimited,
+  THREADS_PER_LISTING,
+  type ListingRef,
+  type ReplyView,
+  type ThreadStorage,
+  type ThreadStore,
+  type ThreadView,
+} from "@/domain/threads";
 import type { Analysis } from "@/domain/types";
 
 const URL_NAME = "NEXT_PUBLIC_SUPABASE_URL";
@@ -21,7 +32,8 @@ type SupabaseEnv =
   | { kind: "missing"; names: readonly string[] };
 
 export async function requestAuth(): Promise<Auth> {
-  return createAuth(supabaseAuthClient(await requestCookieMethods()));
+  const cookies = await requestCookieMethods();
+  return createAuth(devAuthEnabled() ? devAuthClient(cookies) : supabaseAuthClient(cookies));
 }
 
 async function requestCookieMethods(): Promise<CookieMethodsServer> {
@@ -39,7 +51,7 @@ async function requestCookieMethods(): Promise<CookieMethodsServer> {
 }
 
 export async function refreshSession(request: NextRequest): Promise<NextResponse> {
-  if (env().kind === "missing") return NextResponse.next({ request });
+  if (devAuthEnabled() || env().kind === "missing") return NextResponse.next({ request });
 
   let response = NextResponse.next({ request });
   const auth = createAuth(
@@ -179,6 +191,8 @@ export async function listSignedInAnalyses(
 }
 
 async function remoteStore(): Promise<AnalysisStore | null> {
+  // Dev accounts are not in auth.users, so Supabase would reject their rows.
+  if (devAuthEnabled()) return null;
   const parsed = env();
   switch (parsed.kind) {
     case "missing":
@@ -222,4 +236,195 @@ function supabaseAnalysisStore(client: { from(name: "saved_analyses"): SavedAnal
       });
     },
   };
+}
+
+const processThreads = memoryThreadStore();
+
+/**
+ * Supabase when configured, otherwise a process-local store. Unlike saved analyses, a failing remote is not
+ * papered over with memory: a thread written to memory would vanish on the next read from Supabase.
+ */
+export async function requestThreadStore(): Promise<{ store: ThreadStore; storage: ThreadStorage }> {
+  if (devAuthEnabled()) return { store: processThreads, storage: "memory" };
+  const parsed = env();
+  switch (parsed.kind) {
+    case "missing":
+      return { store: processThreads, storage: "memory" };
+    case "configured":
+      return {
+        store: supabaseThreadStore(
+          createServerClient(parsed.url, parsed.anonKey, {
+            cookies: await requestCookieMethods(),
+            global: { fetch: fetchWithTimeout },
+          }),
+        ),
+        storage: "supabase",
+      };
+    default: {
+      const unreachable: never = parsed;
+      return unreachable;
+    }
+  }
+}
+
+type DbError = { code?: string; message: string } | null;
+
+function failIfError(error: DbError, what: string): void {
+  if (!error) return;
+  if (error.code === "PT429") throw new RateLimited();
+  throw new Error(`${what}: ${error.message}`);
+}
+
+function supabaseThreadStore(client: ReturnType<typeof createServerClient>): ThreadStore {
+  async function listingId(listing: ListingRef): Promise<string | null> {
+    const { data, error } = await client.from("listings").select("id").eq("address_key", listing.key).maybeSingle();
+    failIfError(error, "listing lookup failed");
+    const row = data as { id?: unknown } | null;
+    return typeof row?.id === "string" ? row.id : null;
+  }
+
+  async function ensureListing(listing: ListingRef): Promise<string> {
+    const existing = await listingId(listing);
+    if (existing) return existing;
+    const { error } = await client
+      .from("listings")
+      .upsert(
+        { address_key: listing.key, display_address: listing.displayAddress },
+        { onConflict: "address_key", ignoreDuplicates: true },
+      );
+    failIfError(error, "listing insert failed");
+    const created = await listingId(listing);
+    if (!created) throw new Error("listing insert failed: row not visible");
+    return created;
+  }
+
+  async function threadFeed(column: "listing_id" | "id", value: string, limit: number): Promise<ThreadRow[]> {
+    const { data, error } = await client
+      .from("thread_feed")
+      .select("id, title, body, created_at, mine")
+      .eq(column, value)
+      .order("created_at", { ascending: false })
+      .limit(limit);
+    failIfError(error, "thread read failed");
+    return ((data ?? []) as unknown[]).filter(isThreadRow);
+  }
+
+  async function replyFeed(threadIds: string[]): Promise<ReplyView[]> {
+    if (threadIds.length === 0) return [];
+    const { data, error } = await client
+      .from("thread_reply_feed")
+      .select("id, thread_id, body, created_at, mine")
+      .in("thread_id", threadIds)
+      .order("created_at", { ascending: true });
+    failIfError(error, "reply read failed");
+    return ((data ?? []) as unknown[]).filter(isReplyRow).map(replyView);
+  }
+
+  async function withReplies(rows: ThreadRow[]): Promise<ThreadView[]> {
+    const replies = await replyFeed(rows.map((row) => row.id));
+    return rows.map((row) => ({
+      id: row.id,
+      title: row.title,
+      body: row.body,
+      createdAt: row.created_at,
+      mine: row.mine,
+      replies: replies.filter((reply) => reply.threadId === row.id),
+    }));
+  }
+
+  async function deleteOwn(table: "threads" | "thread_replies", id: string): Promise<boolean> {
+    // RLS limits the delete to the caller's rows, so another author's id deletes nothing.
+    const { data, error } = await client.from(table).delete().eq("id", id).select("id");
+    failIfError(error, "delete failed");
+    return Array.isArray(data) && data.length > 0;
+  }
+
+  return {
+    async list(listing) {
+      const id = await listingId(listing);
+      if (!id) return [];
+      return withReplies(await threadFeed("listing_id", id, THREADS_PER_LISTING));
+    },
+    async createThread(author, listing, draft) {
+      const listing_id = await ensureListing(listing);
+      const { data, error } = await client
+        .from("threads")
+        .insert({ listing_id, author_id: author, title: draft.title, body: draft.body })
+        .select("id")
+        .single();
+      failIfError(error, "thread insert failed");
+      const id = (data as { id?: unknown } | null)?.id;
+      if (typeof id !== "string") throw new Error("thread insert failed: no id");
+      const [row] = await threadFeed("id", id, 1);
+      if (!row) throw new Error("thread insert failed: row not visible");
+      return { id: row.id, title: row.title, body: row.body, createdAt: row.created_at, mine: true, replies: [] };
+    },
+    deleteThread: (_author, threadId) => deleteOwn("threads", threadId),
+    async addReply(author, threadId, body) {
+      const [thread] = await threadFeed("id", threadId, 1);
+      if (!thread) return null;
+      const { data, error } = await client
+        .from("thread_replies")
+        .insert({ thread_id: threadId, author_id: author, body })
+        .select("id")
+        .single();
+      failIfError(error, "reply insert failed");
+      const id = (data as { id?: unknown } | null)?.id;
+      if (typeof id !== "string") throw new Error("reply insert failed: no id");
+      const { data: rows, error: readError } = await client
+        .from("thread_reply_feed")
+        .select("id, thread_id, body, created_at, mine")
+        .eq("id", id)
+        .limit(1);
+      failIfError(readError, "reply read failed");
+      const row = ((rows ?? []) as unknown[]).find(isReplyRow);
+      if (!row) throw new Error("reply insert failed: row not visible");
+      return { ...replyView(row), mine: true };
+    },
+    deleteReply: (_author, replyId) => deleteOwn("thread_replies", replyId),
+  };
+}
+
+interface ThreadRow {
+  id: string;
+  title: string;
+  body: string;
+  created_at: string;
+  mine: boolean;
+}
+
+interface ReplyRow {
+  id: string;
+  thread_id: string;
+  body: string;
+  created_at: string;
+  mine: boolean;
+}
+
+function isThreadRow(value: unknown): value is ThreadRow {
+  if (!value || typeof value !== "object") return false;
+  const row = value as Record<string, unknown>;
+  return (
+    typeof row.id === "string" &&
+    typeof row.title === "string" &&
+    typeof row.body === "string" &&
+    typeof row.created_at === "string" &&
+    typeof row.mine === "boolean"
+  );
+}
+
+function isReplyRow(value: unknown): value is ReplyRow {
+  if (!value || typeof value !== "object") return false;
+  const row = value as Record<string, unknown>;
+  return (
+    typeof row.id === "string" &&
+    typeof row.thread_id === "string" &&
+    typeof row.body === "string" &&
+    typeof row.created_at === "string" &&
+    typeof row.mine === "boolean"
+  );
+}
+
+function replyView(row: ReplyRow): ReplyView {
+  return { id: row.id, threadId: row.thread_id, body: row.body, createdAt: row.created_at, mine: row.mine };
 }
