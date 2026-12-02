@@ -276,31 +276,31 @@ function failIfError(error: DbError, what: string): void {
 }
 
 function supabaseThreadStore(client: ReturnType<typeof createServerClient>): ThreadStore {
-  async function listingId(listing: ListingRef): Promise<string | null> {
-    const { data, error } = await client.from("listings").select("id").eq("address_key", listing.key).maybeSingle();
-    failIfError(error, "listing lookup failed");
+  async function buildingId(listing: ListingRef): Promise<string | null> {
+    const { data, error } = await client.from("buildings").select("id").eq("address_key", listing.key).maybeSingle();
+    failIfError(error, "building lookup failed");
     const row = data as { id?: unknown } | null;
     return typeof row?.id === "string" ? row.id : null;
   }
 
-  async function ensureListing(listing: ListingRef): Promise<string> {
-    const existing = await listingId(listing);
+  async function ensureBuilding(listing: ListingRef): Promise<string> {
+    const existing = await buildingId(listing);
     if (existing) return existing;
     const { error } = await client
-      .from("listings")
+      .from("buildings")
       .upsert(
         { address_key: listing.key, display_address: listing.displayAddress },
         { onConflict: "address_key", ignoreDuplicates: true },
       );
-    failIfError(error, "listing insert failed");
-    const created = await listingId(listing);
-    if (!created) throw new Error("listing insert failed: row not visible");
+    failIfError(error, "building insert failed");
+    const created = await buildingId(listing);
+    if (!created) throw new Error("building insert failed: row not visible");
     return created;
   }
 
-  async function threadFeed(column: "listing_id" | "id", value: string, limit: number): Promise<ThreadRow[]> {
+  async function threadFeed(column: "building_id" | "id", value: string, limit: number): Promise<ThreadRow[]> {
     const { data, error } = await client
-      .from("thread_feed")
+      .from("building_thread_feed")
       .select("id, title, body, created_at, mine")
       .eq(column, value)
       .order("created_at", { ascending: false })
@@ -312,7 +312,7 @@ function supabaseThreadStore(client: ReturnType<typeof createServerClient>): Thr
   async function replyFeed(threadIds: string[]): Promise<ReplyView[]> {
     if (threadIds.length === 0) return [];
     const { data, error } = await client
-      .from("thread_reply_feed")
+      .from("building_reply_feed")
       .select("id, thread_id, body, created_at, mine")
       .in("thread_id", threadIds)
       .order("created_at", { ascending: true });
@@ -332,7 +332,7 @@ function supabaseThreadStore(client: ReturnType<typeof createServerClient>): Thr
     }));
   }
 
-  async function deleteOwn(table: "threads" | "thread_replies", id: string): Promise<boolean> {
+  async function deleteOwn(table: "building_threads" | "building_replies", id: string): Promise<boolean> {
     // RLS limits the delete to the caller's rows, so another author's id deletes nothing.
     const { data, error } = await client.from(table).delete().eq("id", id).select("id");
     failIfError(error, "delete failed");
@@ -341,15 +341,15 @@ function supabaseThreadStore(client: ReturnType<typeof createServerClient>): Thr
 
   return {
     async list(listing) {
-      const id = await listingId(listing);
+      const id = await buildingId(listing);
       if (!id) return [];
-      return withReplies(await threadFeed("listing_id", id, THREADS_PER_LISTING));
+      return withReplies(await threadFeed("building_id", id, THREADS_PER_LISTING));
     },
     async createThread(author, listing, draft) {
-      const listing_id = await ensureListing(listing);
+      const building_id = await ensureBuilding(listing);
       const { data, error } = await client
-        .from("threads")
-        .insert({ listing_id, author_id: author, title: draft.title, body: draft.body })
+        .from("building_threads")
+        .insert({ building_id, author_id: author, title: draft.title, body: draft.body })
         .select("id")
         .single();
       failIfError(error, "thread insert failed");
@@ -359,12 +359,12 @@ function supabaseThreadStore(client: ReturnType<typeof createServerClient>): Thr
       if (!row) throw new Error("thread insert failed: row not visible");
       return { id: row.id, title: row.title, body: row.body, createdAt: row.created_at, mine: true, replies: [] };
     },
-    deleteThread: (_author, threadId) => deleteOwn("threads", threadId),
+    deleteThread: (_author, threadId) => deleteOwn("building_threads", threadId),
     async addReply(author, threadId, body) {
       const [thread] = await threadFeed("id", threadId, 1);
       if (!thread) return null;
       const { data, error } = await client
-        .from("thread_replies")
+        .from("building_replies")
         .insert({ thread_id: threadId, author_id: author, body })
         .select("id")
         .single();
@@ -372,7 +372,7 @@ function supabaseThreadStore(client: ReturnType<typeof createServerClient>): Thr
       const id = (data as { id?: unknown } | null)?.id;
       if (typeof id !== "string") throw new Error("reply insert failed: no id");
       const { data: rows, error: readError } = await client
-        .from("thread_reply_feed")
+        .from("building_reply_feed")
         .select("id, thread_id, body, created_at, mine")
         .eq("id", id)
         .limit(1);
@@ -381,7 +381,7 @@ function supabaseThreadStore(client: ReturnType<typeof createServerClient>): Thr
       if (!row) throw new Error("reply insert failed: row not visible");
       return { ...replyView(row), mine: true };
     },
-    deleteReply: (_author, replyId) => deleteOwn("thread_replies", replyId),
+    deleteReply: (_author, replyId) => deleteOwn("building_replies", replyId),
   };
 }
 
