@@ -293,7 +293,7 @@ function isPropertyRecord(value: unknown): boolean {
   return (
     isString(record.parcelId) &&
     isString(record.siteAddress) &&
-    isString(record.ownerName) &&
+    isNullableString(record.ownerName) &&
     isString(record.ownerMailingAddress) &&
     isString(record.lastTransferDate) &&
     isString(record.source)
@@ -385,6 +385,7 @@ function isOwnershipStatus(value: unknown): value is OwnershipStatus {
     case "match":
     case "mismatch":
     case "no_record":
+    case "owner_unavailable":
     case "not_checked":
       return true;
     default:

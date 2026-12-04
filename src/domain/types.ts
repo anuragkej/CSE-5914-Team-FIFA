@@ -105,14 +105,14 @@ export interface MarketComparison {
 export interface PropertyRecord {
   parcelId: string;
   siteAddress: string;
-  ownerName: string;
+  ownerName: string | null;
   ownerMailingAddress: string;
   lastTransferDate: string;
   source: string;
 }
 
 export type OwnershipStatus =
-  "match" | "mismatch" | "no_record" | "not_checked";
+  "match" | "mismatch" | "no_record" | "owner_unavailable" | "not_checked";
 
 export interface OwnershipCheck {
   status: OwnershipStatus;

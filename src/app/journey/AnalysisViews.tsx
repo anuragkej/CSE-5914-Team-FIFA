@@ -119,7 +119,11 @@ export function OverviewBody({
         />
         <Fact
           label="OWNER ON RECORD"
-          value={analysis.ownership.status.replaceAll("_", " ")}
+          value={
+            analysis.ownership.status === "owner_unavailable"
+              ? "Owner information unavailable"
+              : analysis.ownership.status.replaceAll("_", " ")
+          }
           note={analysis.ownership.detail}
           href="/analysis/ownership"
         />
@@ -326,7 +330,9 @@ export function OwnershipBody({ analysis }: { analysis: Analysis }) {
     <div className="flex flex-col gap-4">
       <section className="rounded-xl border border-border bg-white p-6">
         <p className="font-mono text-xs text-primary">
-          {analysis.ownership.status.replaceAll("_", " ")}
+          {analysis.ownership.status === "owner_unavailable"
+            ? "Owner information unavailable"
+            : analysis.ownership.status.replaceAll("_", " ")}
         </p>
         <p className="mt-2">{analysis.ownership.detail}</p>
         <p className="mt-2 text-sm text-muted-foreground">
@@ -337,7 +343,12 @@ export function OwnershipBody({ analysis }: { analysis: Analysis }) {
       </section>
       {record && (
         <dl className="grid max-w-lg grid-cols-2 gap-2 rounded-xl border border-border bg-white p-6">
-          <Row label="Owner on record" value={record.ownerName} />
+          <Row
+            label="Owner on record"
+            value={
+              record.ownerName?.trim() || "Not supplied by the data source"
+            }
+          />
           <Row label="Parcel" value={record.parcelId} />
           <Row label="Site" value={record.siteAddress} />
         </dl>
@@ -375,7 +386,8 @@ export function ScamBody({ analysis }: { analysis: Analysis }) {
         <p className="mt-2 text-muted-foreground">
           Nothing here asks for Zelle, Cash App, or another off-platform
           payment, and no available ownership record generated a mismatch
-          warning. Verify ownership independently when records are missing.
+          warning. Verify ownership independently when owner information is
+          unavailable.
         </p>
       </section>
     );

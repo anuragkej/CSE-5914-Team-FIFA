@@ -1,11 +1,33 @@
 import type { ReactNode } from "react";
 import type { VariantProps } from "class-variance-authority";
 import { CheckCircle2, Receipt } from "lucide-react";
-import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
-import { Alert, AlertDescription, AlertTitle, alertVariants } from "@/components/ui/alert";
+import {
+  Accordion,
+  AccordionContent,
+  AccordionItem,
+  AccordionTrigger,
+} from "@/components/ui/accordion";
+import {
+  Alert,
+  AlertDescription,
+  AlertTitle,
+  alertVariants,
+} from "@/components/ui/alert";
 import { Badge, badgeVariants } from "@/components/ui/badge";
-import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
+import {
+  Card,
+  CardAction,
+  CardContent,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+import {
+  Empty,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+} from "@/components/ui/empty";
 import { Table, TableBody, TableCell, TableRow } from "@/components/ui/table";
 import type {
   Analysis,
@@ -25,27 +47,44 @@ import { VerdictAlert } from "./VerdictAlert";
 type AlertVariant = NonNullable<VariantProps<typeof alertVariants>["variant"]>;
 type BadgeVariant = NonNullable<VariantProps<typeof badgeVariants>["variant"]>;
 
-const SEVERITIES: Record<Severity, { label: string; alert: AlertVariant; badge: BadgeVariant }> = {
+const SEVERITIES: Record<
+  Severity,
+  { label: string; alert: AlertVariant; badge: BadgeVariant }
+> = {
   danger: { label: "Danger", alert: "destructive", badge: "destructive" },
   warning: { label: "Warning", alert: "warning", badge: "warning" },
   info: { label: "Info", alert: "info", badge: "info" },
 };
 
-const MARKET_VERDICTS: Record<MarketVerdict, { label: string; badge: BadgeVariant }> = {
+const MARKET_VERDICTS: Record<
+  MarketVerdict,
+  { label: string; badge: BadgeVariant }
+> = {
   below_market: { label: "Below market", badge: "success" },
   at_market: { label: "At market", badge: "secondary" },
   above_market: { label: "Above market", badge: "warning" },
   unknown: { label: "Not enough data", badge: "outline" },
 };
 
-const OWNERSHIP_STATUSES: Record<OwnershipStatus, { label: string; badge: BadgeVariant }> = {
+const OWNERSHIP_STATUSES: Record<
+  OwnershipStatus,
+  { label: string; badge: BadgeVariant }
+> = {
   match: { label: "Owner verified", badge: "success" },
   mismatch: { label: "Owner mismatch", badge: "destructive" },
-  no_record: { label: "No county record", badge: "warning" },
+  no_record: { label: "No matching property record", badge: "warning" },
+  owner_unavailable: {
+    label: "Property found; owner unavailable",
+    badge: "outline",
+  },
   not_checked: { label: "Not checked", badge: "outline" },
 };
 
-function DefinitionList({ items }: { items: Array<{ label: string; value: ReactNode }> }) {
+function DefinitionList({
+  items,
+}: {
+  items: Array<{ label: string; value: ReactNode }>;
+}) {
   return (
     <dl className="grid grid-cols-[minmax(0,auto)_1fr] gap-x-6 gap-y-1.5">
       {items.map((item) => (
@@ -64,12 +103,16 @@ function FlagAlert({ flag }: { flag: Flag }) {
     <Alert variant={severity.alert}>
       <div className="flex items-center justify-between gap-2">
         <Badge variant={severity.badge}>{severity.label}</Badge>
-        {flag.basis && <span className="text-xs text-muted-foreground">{flag.basis}</span>}
+        {flag.basis && (
+          <span className="text-xs text-muted-foreground">{flag.basis}</span>
+        )}
       </div>
       <AlertTitle>{flag.title}</AlertTitle>
       <AlertDescription>{flag.detail}</AlertDescription>
       {flag.excerpt && (
-        <blockquote className="mt-1 border-l-2 pl-3 font-mono text-xs text-muted-foreground">{flag.excerpt}</blockquote>
+        <blockquote className="mt-1 border-l-2 pl-3 font-mono text-xs text-muted-foreground">
+          {flag.excerpt}
+        </blockquote>
       )}
     </Alert>
   );
@@ -114,9 +157,28 @@ function TermsSection({ terms }: { terms: ExtractedTerms }) {
           { label: "Address", value: terms.address ?? MISSING },
           { label: "Bedrooms", value: terms.bedrooms ?? MISSING },
           { label: "Landlord", value: terms.landlordName ?? MISSING },
-          { label: "Monthly rent", value: <span className="font-mono text-[13px]">{money(terms.monthlyRent)}</span> },
-          { label: "Security deposit", value: <span className="font-mono text-[13px]">{money(terms.securityDeposit)}</span> },
-          { label: "Term", value: terms.leaseTermMonths ? `${terms.leaseTermMonths} months` : MISSING },
+          {
+            label: "Monthly rent",
+            value: (
+              <span className="font-mono text-[13px]">
+                {money(terms.monthlyRent)}
+              </span>
+            ),
+          },
+          {
+            label: "Security deposit",
+            value: (
+              <span className="font-mono text-[13px]">
+                {money(terms.securityDeposit)}
+              </span>
+            ),
+          },
+          {
+            label: "Term",
+            value: terms.leaseTermMonths
+              ? `${terms.leaseTermMonths} months`
+              : MISSING,
+          },
         ]}
       />
       {terms.fees.length === 0 ? (
@@ -126,7 +188,9 @@ function TermsSection({ terms }: { terms: ExtractedTerms }) {
               <Receipt />
             </EmptyMedia>
             <EmptyTitle>No fees beyond rent</EmptyTitle>
-            <EmptyDescription>Nothing in the text charged on top of the monthly rent.</EmptyDescription>
+            <EmptyDescription>
+              Nothing in the text charged on top of the monthly rent.
+            </EmptyDescription>
           </EmptyHeader>
         </Empty>
       ) : (
@@ -135,8 +199,12 @@ function TermsSection({ terms }: { terms: ExtractedTerms }) {
             {terms.fees.map((fee, i) => (
               <TableRow key={`${fee.label}-${i}`}>
                 <TableCell className="whitespace-normal">{fee.label}</TableCell>
-                <TableCell className="text-right font-mono text-[13px] tabular-nums">{money(fee.amount)}</TableCell>
-                <TableCell className="text-muted-foreground">{cadenceLabel[fee.cadence]}</TableCell>
+                <TableCell className="text-right font-mono text-[13px] tabular-nums">
+                  {money(fee.amount)}
+                </TableCell>
+                <TableCell className="text-muted-foreground">
+                  {cadenceLabel[fee.cadence]}
+                </TableCell>
               </TableRow>
             ))}
           </TableBody>
@@ -149,8 +217,16 @@ function TermsSection({ terms }: { terms: ExtractedTerms }) {
 function MarketSection({ market }: { market: MarketComparison }) {
   const verdict = MARKET_VERDICTS[market.verdict];
   const benchmarks = [
-    { label: "HUD Fair Market Rent", amount: market.fmr, delta: market.fmrDeltaPct },
-    { label: "Median of comps", amount: market.compMedian, delta: market.compDeltaPct },
+    {
+      label: "HUD Fair Market Rent",
+      amount: market.fmr,
+      delta: market.fmrDeltaPct,
+    },
+    {
+      label: "Median of comps",
+      amount: market.compMedian,
+      delta: market.compDeltaPct,
+    },
   ];
   return (
     <div className="flex flex-col gap-4">
@@ -171,12 +247,17 @@ function MarketSection({ market }: { market: MarketComparison }) {
             {market.comps.map((c) => (
               <TableRow key={c.id}>
                 <TableCell className="whitespace-normal">
-                  {c.address} <span className="text-muted-foreground">· {c.neighborhood}</span>
+                  {c.address}{" "}
+                  <span className="text-muted-foreground">
+                    · {c.neighborhood}
+                  </span>
                 </TableCell>
                 <TableCell className="text-muted-foreground">
                   {c.bedrooms}bd/{c.bathrooms}ba
                 </TableCell>
-                <TableCell className="text-right font-mono text-[13px] tabular-nums">{money(c.rent)}</TableCell>
+                <TableCell className="text-right font-mono text-[13px] tabular-nums">
+                  {money(c.rent)}
+                </TableCell>
               </TableRow>
             ))}
           </TableBody>
@@ -198,8 +279,16 @@ function OwnershipSection({ ownership }: { ownership: OwnershipCheck }) {
         <DefinitionList
           items={[
             { label: "Parcel", value: ownership.record.parcelId },
-            { label: "Owner", value: ownership.record.ownerName },
-            { label: "Last transfer", value: ownership.record.lastTransferDate },
+            {
+              label: "Owner",
+              value:
+                ownership.record.ownerName?.trim() ||
+                "Not supplied by the data source",
+            },
+            {
+              label: "Last transfer",
+              value: ownership.record.lastTransferDate,
+            },
           ]}
         />
       )}
@@ -208,7 +297,8 @@ function OwnershipSection({ ownership }: { ownership: OwnershipCheck }) {
 }
 
 export function Report({ analysis }: { analysis: Analysis }) {
-  const { terms, cost, market, ownership, flags, verdict, questions } = analysis;
+  const { terms, cost, market, ownership, flags, verdict, questions } =
+    analysis;
   return (
     <section className="flex flex-col gap-6" aria-live="polite">
       <VerdictAlert verdict={verdict} />

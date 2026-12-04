@@ -128,20 +128,28 @@ export async function liveProperty(
   address: string,
 ): Promise<PropertyRecord | null> {
   const rows = await rentcast("properties", { address, limit: "1" });
-  const value = rows[0];
+  return propertyRecord(rows[0]);
+}
+
+/** A found property remains a record even when the provider omits owner names. */
+export function propertyRecord(value: unknown): PropertyRecord | null {
   if (!value || typeof value !== "object") return null;
   const r = value as Record<string, unknown>;
   const owner = r.owner as
     | { names?: unknown; mailingAddress?: { formattedAddress?: unknown } }
     | undefined;
   const names = Array.isArray(owner?.names)
-    ? owner.names.filter((n): n is string => typeof n === "string")
+    ? owner.names
+        .filter(
+          (n): n is string => typeof n === "string" && n.trim().length > 0,
+        )
+        .map((n) => n.trim())
     : [];
-  if (!names.length || !string(r.formattedAddress)) return null;
+  if (!string(r.formattedAddress).trim()) return null;
   return {
     parcelId: string(r.assessorID) || string(r.id),
     siteAddress: string(r.formattedAddress),
-    ownerName: names.join(" / "),
+    ownerName: names.length ? names.join(" / ") : null,
     ownerMailingAddress: string(owner?.mailingAddress?.formattedAddress),
     lastTransferDate: string(r.lastSaleDate),
     source: "RentCast property records (county-derived)",

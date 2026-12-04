@@ -37,7 +37,8 @@ function lateFeeShare(excerpt: string, rent: Cents): number | null {
   const percent = excerpt.match(/(\d+(?:\.\d+)?)\s*(?:%|percent\b)/i);
   if (percent) shares.push(Number(percent[1]) / 100);
   const amount = excerpt.match(/\$\s?([\d,]+(?:\.\d{1,2})?)/);
-  if (amount && rent > 0) shares.push((Number(amount[1].replace(/,/g, "")) * 100) / rent);
+  if (amount && rent > 0)
+    shares.push((Number(amount[1].replace(/,/g, "")) * 100) / rent);
   if (shares.length === 0) return null;
   return Math.max(...shares);
 }
@@ -64,7 +65,8 @@ const prohibitedClauses: Rule[] = [
           code: "CONFESSION_OF_JUDGMENT",
           severity: "danger",
           title: "Confession of judgment clause is void in Ohio",
-          detail: "A warrant of attorney to confess judgment cannot be recognized in an Ohio residential rental agreement.",
+          detail:
+            "A warrant of attorney to confess judgment cannot be recognized in an Ohio residential rental agreement.",
           basis: "ORC 5321.13(B)",
           excerpt: c.excerpt,
         }
@@ -77,7 +79,8 @@ const prohibitedClauses: Rule[] = [
           code: "LANDLORD_LIABILITY_WAIVER",
           severity: "danger",
           title: "Waiver of landlord liability is void in Ohio",
-          detail: "Tenants cannot agree to exculpate or indemnify the landlord for liability arising under law.",
+          detail:
+            "Tenants cannot agree to exculpate or indemnify the landlord for liability arising under law.",
           basis: "ORC 5321.13(D)",
           excerpt: c.excerpt,
         }
@@ -94,7 +97,8 @@ const depositRules: Rule[] = [
         code: "DEPOSIT_OVER_TWO_MONTHS",
         severity: "warning",
         title: "Security deposit is more than two months' rent",
-        detail: "Unusually large for Columbus student housing. Ohio has no cap, but deposits above one month's rent must earn 5% annual interest if you stay six months or more.",
+        detail:
+          "Unusually large for Columbus student housing. Ohio has no cap, but deposits above one month's rent must earn 5% annual interest if you stay six months or more.",
         basis: "ORC 5321.16(A)",
       };
     }
@@ -103,20 +107,24 @@ const depositRules: Rule[] = [
         code: "DEPOSIT_OVER_ONE_MONTH",
         severity: "info",
         title: "Deposit exceeds one month's rent",
-        detail: "The excess over one month's rent (or $50, whichever is greater) must earn 5% annual interest paid to you yearly if you stay six months or more.",
+        detail:
+          "The excess over one month's rent (or $50, whichever is greater) must earn 5% annual interest paid to you yearly if you stay six months or more.",
         basis: "ORC 5321.16(A)",
       };
     }
     return null;
   },
   (ctx) => {
-    const fee = ctx.terms.fees.find((f) => f.category === "deposit" && !f.refundable);
+    const fee = ctx.terms.fees.find(
+      (f) => f.category === "deposit" && !f.refundable,
+    );
     return fee
       ? {
           code: "NON_REFUNDABLE_DEPOSIT",
           severity: "warning",
           title: `"Non-refundable deposit" is really a fee (${fee.label})`,
-          detail: "A deposit is by definition refundable. Calling a fee a deposit hides the true cost of moving in. We count it as a one-time fee.",
+          detail:
+            "A deposit is by definition refundable. Calling a fee a deposit hides the true cost of moving in. We count it as a one-time fee.",
           excerpt: fee.excerpt,
         }
       : null;
@@ -131,7 +139,8 @@ const scamRules: Rule[] = [
       code: "P2P_PAYMENT_REQUEST",
       severity: "danger",
       title: `Payment requested via ${ctx.terms.paymentMethods.join(", ")}`,
-      detail: "Peer-to-peer apps, wire transfers and gift cards are irreversible and the most common pattern in rental deposit scams. Never pay before touring the unit and verifying ownership.",
+      detail:
+        "Peer-to-peer apps, wire transfers and gift cards are irreversible and the most common pattern in rental deposit scams. Never pay before touring the unit and verifying ownership.",
       basis: "FTC rental scam guidance",
       excerpt: c?.excerpt,
     };
@@ -147,11 +156,20 @@ const scamRules: Rule[] = [
     };
   },
   (ctx) => {
+    if (ctx.ownership.status !== "owner_unavailable") return null;
+    return {
+      code: "OWNER_INFORMATION_UNAVAILABLE",
+      severity: "info",
+      title: "Property found; owner information unavailable",
+      detail: ctx.ownership.detail,
+    };
+  },
+  (ctx) => {
     if (ctx.ownership.status !== "no_record") return null;
     return {
       code: "NO_PARCEL_RECORD",
       severity: "warning",
-      title: "Could not find this address in county records",
+      title: "No matching property record returned by the data provider",
       detail: ctx.ownership.detail,
     };
   },
@@ -162,14 +180,16 @@ const scamRules: Rule[] = [
       code: "RENT_FAR_BELOW_MARKET",
       severity: "warning",
       title: `Rent is ${pct(delta)} below comparable units`,
-      detail: "Prices far under market are a classic bait in listing scams. Confirm the unit exists and the poster controls it before paying anything.",
+      detail:
+        "Prices far under market are a classic bait in listing scams. Confirm the unit exists and the poster controls it before paying anything.",
     };
   },
 ];
 
 const costRules: Rule[] = [
   (ctx) => {
-    if (!ctx.cost || ctx.cost.hiddenCostRatio < HIDDEN_COST_WARN_RATIO) return null;
+    if (!ctx.cost || ctx.cost.hiddenCostRatio < HIDDEN_COST_WARN_RATIO)
+      return null;
     return {
       code: "HIGH_HIDDEN_COSTS",
       severity: "warning",
@@ -197,7 +217,8 @@ const costRules: Rule[] = [
       code: "HIGH_LATE_FEE",
       severity: "warning",
       title: "Late fee is 10% of rent or more",
-      detail: "Ohio has no statutory cap, but courts have struck down late fees that are punitive rather than a reasonable estimate of the landlord's cost.",
+      detail:
+        "Ohio has no statutory cap, but courts have struck down late fees that are punitive rather than a reasonable estimate of the landlord's cost.",
       excerpt: c.excerpt,
     };
   },
@@ -208,7 +229,8 @@ const costRules: Rule[] = [
           code: "AUTO_RENEWAL",
           severity: "info",
           title: "Lease renews automatically",
-          detail: "Put the notice deadline in your calendar now. Missing it can lock you in for another term.",
+          detail:
+            "Put the notice deadline in your calendar now. Missing it can lock you in for another term.",
           excerpt: c.excerpt,
         }
       : null;
@@ -219,14 +241,24 @@ const costRules: Rule[] = [
           code: "RENT_NOT_FOUND",
           severity: "info",
           title: "Could not find a monthly rent amount",
-          detail: "Cost and market comparison are skipped. Paste the section of the lease that states the rent.",
+          detail:
+            "Cost and market comparison are skipped. Paste the section of the lease that states the rent.",
         }
       : null,
 ];
 
-export const rules: Rule[] = [...prohibitedClauses, ...depositRules, ...scamRules, ...costRules];
+export const rules: Rule[] = [
+  ...prohibitedClauses,
+  ...depositRules,
+  ...scamRules,
+  ...costRules,
+];
 
-const severityOrder: Record<Flag["severity"], number> = { danger: 0, warning: 1, info: 2 };
+const severityOrder: Record<Flag["severity"], number> = {
+  danger: 0,
+  warning: 1,
+  info: 2,
+};
 
 export function evaluateRules(ctx: RuleContext): Flag[] {
   return rules

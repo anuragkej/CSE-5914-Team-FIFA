@@ -1,6 +1,7 @@
 import type { OwnershipCheck, PropertyRecord } from "./types";
 
-const NOISE = /\b(llc|l\.l\.c\.|inc|ltd|co|company|properties|property|management|mgmt|holdings|group|trust|the)\b|[.,'&]/g;
+const NOISE =
+  /\b(llc|l\.l\.c\.|inc|ltd|co|company|properties|property|management|mgmt|holdings|group|trust|the)\b|[.,'&]/g;
 
 export function normalizeName(name: string): string[] {
   return name
@@ -25,7 +26,17 @@ export function checkOwnership(
       status: "no_record",
       claimedLandlord,
       record: null,
-      detail: "No parcel record found for this address. The address may be wrong or outside the county.",
+      detail:
+        "The data provider returned no matching property record for this address. This does not establish that the address is invalid or outside the county.",
+    };
+  }
+  if (!record.ownerName?.trim()) {
+    return {
+      status: "owner_unavailable",
+      claimedLandlord,
+      record,
+      detail:
+        "A property record was found for this address, but the data source did not supply an owner name. Ownership could not be compared with the landlord or manager named in the lease. Verify the owner independently.",
     };
   }
   if (claimedLandlord === null) {
