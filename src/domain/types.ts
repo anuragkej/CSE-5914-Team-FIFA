@@ -90,10 +90,7 @@ export interface Comparable {
 }
 
 export type MarketVerdict =
-  | "below_market"
-  | "at_market"
-  | "above_market"
-  | "unknown";
+  "below_market" | "at_market" | "above_market" | "unknown";
 
 export interface MarketComparison {
   fmr: Cents | null;
@@ -113,7 +110,8 @@ export interface PropertyRecord {
   source: string;
 }
 
-export type OwnershipStatus = "match" | "mismatch" | "no_record" | "not_checked";
+export type OwnershipStatus =
+  "match" | "mismatch" | "no_record" | "not_checked";
 
 export interface OwnershipCheck {
   status: OwnershipStatus;
@@ -127,6 +125,9 @@ export interface AnalysisInput {
   address?: string;
   bedrooms?: number;
   landlordName?: string;
+  monthlyRent?: number;
+  securityDeposit?: number;
+  leaseTermMonths?: number;
 }
 
 export type VerdictTone = "stop" | "caution" | "clear" | "incomplete";

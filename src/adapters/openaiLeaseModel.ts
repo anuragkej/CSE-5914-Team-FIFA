@@ -4,7 +4,6 @@ import { z } from "zod";
 import type { LeaseReplyModel, WinnerSentenceModel } from "@/domain/askLease";
 import {
   CHAT_MAX_OUTPUT_TOKENS,
-  CHAT_TEMPERATURE,
   FALLBACK_CHAT_MODEL,
   PREFERRED_CHAT_MODEL,
   type ChatModelId,
@@ -24,13 +23,20 @@ const SYSTEM = [
 ].join(" ");
 
 const sentenceSchema = z.object({
-  sentence: z.string().describe("One sentence about this analysis. Dollar amounts must match the cent figures."),
+  sentence: z
+    .string()
+    .describe(
+      "One sentence about this analysis. Dollar amounts must match the cent figures.",
+    ),
 });
 
 let selectedModel: ChatModelId = PREFERRED_CHAT_MODEL;
 let fallbackNote: string | null = null;
 
-export function chatModelSelection(): { id: ChatModelId; fallbackNote: string | null } {
+export function chatModelSelection(): {
+  id: ChatModelId;
+  fallbackNote: string | null;
+} {
   return { id: selectedModel, fallbackNote };
 }
 
@@ -47,11 +53,19 @@ export function openAiLeaseReplyModel(): LeaseReplyModel {
   return {
     async complete(input) {
       const object = await generateLeaseObject({
-        schema: leaseReplySchema,
+        schema: z.object({ reply: leaseReplySchema }),
         schemaName: "LeaseReply",
-        prompt: JSON.stringify({ question: input.question, brief: input.brief }),
+        prompt: JSON.stringify({
+          question: input.question,
+          brief: input.brief,
+        }),
       });
-      return parseLeaseReply(object) ?? { kind: "refusal", reason: "not_in_analysis" };
+      return (
+        parseLeaseReply((object as { reply?: unknown }).reply) ?? {
+          kind: "refusal",
+          reason: "not_in_analysis",
+        }
+      );
     },
   };
 }
@@ -78,14 +92,18 @@ async function generateLeaseObject(input: {
   try {
     return await callModel(selectedModel, input);
   } catch (error) {
-    if (selectedModel !== PREFERRED_CHAT_MODEL || !chatModelRejected(error)) throw error;
+    if (selectedModel !== PREFERRED_CHAT_MODEL || !chatModelRejected(error))
+      throw error;
     selectedModel = FALLBACK_CHAT_MODEL;
     fallbackNote = "API rejected gpt-5-nano";
     return await callModel(FALLBACK_CHAT_MODEL, input);
   }
 }
 
-async function callModel(modelId: ChatModelId, input: { schema: z.ZodType; schemaName: string; prompt: string }): Promise<unknown> {
+async function callModel(
+  modelId: ChatModelId,
+  input: { schema: z.ZodType; schemaName: string; prompt: string },
+): Promise<unknown> {
   const apiKey = readKey();
   if (!apiKey) throw new Error("OPENAI_API_KEY is not set");
   const result = await generateObject({
@@ -94,7 +112,7 @@ async function callModel(modelId: ChatModelId, input: { schema: z.ZodType; schem
     schemaName: input.schemaName,
     system: SYSTEM,
     prompt: input.prompt,
-    temperature: CHAT_TEMPERATURE,
+    abortSignal: AbortSignal.timeout(20_000),
     maxOutputTokens: CHAT_MAX_OUTPUT_TOKENS,
   });
   return result.object;
@@ -107,10 +125,19 @@ function readKey(): string | null {
 
 function chatModelRejected(error: unknown): boolean {
   if (!error || typeof error !== "object") return false;
-  const record = error as { message?: unknown; responseBody?: unknown; statusCode?: unknown };
+  const record = error as {
+    message?: unknown;
+    responseBody?: unknown;
+    statusCode?: unknown;
+  };
   const message = typeof record.message === "string" ? record.message : "";
-  const body = typeof record.responseBody === "string" ? record.responseBody : "";
+  const body =
+    typeof record.responseBody === "string" ? record.responseBody : "";
   const text = `${message}\n${body}`;
-  return /model/i.test(text) && /not found|does not exist|unavailable|not available|invalid model|model_not_found/i.test(text);
+  return (
+    /model/i.test(text) &&
+    /not found|does not exist|unavailable|not available|invalid model|model_not_found/i.test(
+      text,
+    )
+  );
 }
-

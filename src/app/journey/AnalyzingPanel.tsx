@@ -10,8 +10,8 @@ import { browserAnalysisStore, saveAnalysis } from "./analysisStore";
 const STEPS = [
   "Reading the lease text",
   "Adding fees into a true monthly cost",
-  "Comparing the rent with sample Columbus comps",
-  "Checking the landlord against sample county records",
+  "Checking available rental comparisons",
+  "Checking available ownership records",
 ];
 
 type Phase = "working" | "ready" | "missing" | "failed";
@@ -21,7 +21,13 @@ export function AnalyzingPanel() {
   const [headline, setHeadline] = useState("");
 
   useEffect(() => {
-    const draft = loadDraft(browserDraftStore());
+    let draft;
+    try {
+      draft = loadDraft(browserDraftStore());
+    } catch {
+      queueMicrotask(() => setPhase("failed"));
+      return;
+    }
     if (!draft) {
       queueMicrotask(() => setPhase("missing"));
       return;
@@ -58,21 +64,38 @@ export function AnalyzingPanel() {
     <div className="flex max-w-xl flex-col gap-4 rounded-xl border border-border bg-white p-6">
       <ol className="flex flex-col gap-2">
         {STEPS.map((step) => (
-          <li key={step} className={phase === "ready" ? "text-success" : "text-foreground"}>
+          <li
+            key={step}
+            className={phase === "ready" ? "text-success" : "text-foreground"}
+          >
             {phase === "ready" ? "✓" : "·"} {step}
           </li>
         ))}
       </ol>
-      {phase === "working" && <p className="text-muted-foreground">Working from the text you confirmed. Market and county figures are sample data.</p>}
+      {phase === "working" && (
+        <p className="text-muted-foreground">
+          Reading your confirmed lease and checking available data.
+        </p>
+      )}
       {phase === "ready" && (
         <>
           <p className="font-heading text-2xl">{headline}</p>
-          <Button nativeButton={false} render={<Link href="/analysis/overview" />}>
+          <Button
+            nativeButton={false}
+            render={<Link href="/analysis/overview" />}
+          >
             See the overview →
           </Button>
         </>
       )}
-      {phase === "failed" && <p className="text-destructive">Could not analyze that document. Try again.</p>}
+      {phase === "failed" && (
+        <div role="alert">
+          <p>Could not analyze that document or store the result.</p>
+          <Link href="/analyze/review" className="text-primary">
+            Review details and retry →
+          </Link>
+        </div>
+      )}
     </div>
   );
 }

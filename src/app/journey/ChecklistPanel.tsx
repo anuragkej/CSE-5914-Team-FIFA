@@ -1,64 +1,62 @@
 "use client";
-
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
-import { Button } from "@/components/ui/button";
-import { browserAnalysisStore, loadAnalysis } from "./analysisStore";
-import { nextQuestions } from "./decisions";
-
+import { resolveAnalysis } from "@/app/product/resolveAnalysis";
 export function ChecklistPanel() {
   const [items, setItems] = useState<string[] | null>(null);
   const [checked, setChecked] = useState<Record<string, boolean>>({});
-
-  function load() {
-    const analysis = loadAnalysis(browserAnalysisStore());
-    setItems(analysis ? nextQuestions(analysis) : []);
-  }
-
-  if (items === null) {
+  const [key, setKey] = useState("");
+  const [error, setError] = useState("");
+  useEffect(() => {
+    void resolveAnalysis()
+      .then((a) => {
+        const k =
+          "leaselens-checklist:" +
+          JSON.stringify([a?.terms.address, a?.questions]);
+        setKey(k);
+        setItems(a?.questions ?? []);
+        try {
+          setChecked(JSON.parse(localStorage.getItem(k) ?? "{}"));
+        } catch {
+          setError("Checklist storage could not be read.");
+        }
+      })
+      .catch(() => setItems([]));
+  }, []);
+  if (items === null) return <p>Loading questions…</p>;
+  if (!items.length)
     return (
-      <Button type="button" onClick={load}>
-        Load questions from the saved analysis
-      </Button>
+      <Link href="/analyze/upload">
+        Analyze a lease to create your checklist
+      </Link>
     );
-  }
-
-  if (items.length === 0) {
-    return (
-      <p className="text-muted-foreground">
-        No analysis is saved yet.{" "}
-        <Link href="/analyze/upload" className="text-primary">
-          Review the Summit Street sample
-        </Link>
-        .
-      </p>
-    );
-  }
-
-  const done = items.filter((item) => checked[item]).length;
-
   return (
     <div className="flex flex-col gap-4">
-      <p className="text-muted-foreground">
-        {done} of {items.length} checked. These are the questions the analyzer would send the landlord.
+      <p>
+        {items.filter((i) => checked[i]).length} of {items.length} checked
       </p>
-      <ul className="flex flex-col gap-2">
-        {items.map((item) => (
-          <li key={item}>
-            <label className="flex gap-3 rounded-xl border border-border bg-white p-4">
-              <input
-                type="checkbox"
-                checked={checked[item] === true}
-                onChange={(event) => setChecked((current) => ({ ...current, [item]: event.target.checked }))}
-              />
-              <span>{item}</span>
-            </label>
-          </li>
-        ))}
-      </ul>
-      <Button nativeButton={false} render={<Link href="/report" />}>
-        Report ready →
-      </Button>
+      {items.map((item) => (
+        <label key={item} className="flex gap-3 rounded-xl border bg-white p-4">
+          <input
+            type="checkbox"
+            checked={checked[item] === true}
+            onChange={(e) => {
+              const next = { ...checked, [item]: e.target.checked };
+              setChecked(next);
+              try {
+                localStorage.setItem(key, JSON.stringify(next));
+              } catch {
+                setError("Could not save checklist progress on this device.");
+              }
+            }}
+          />
+          {item}
+        </label>
+      ))}
+      {error && <p role="alert">{error}</p>}
+      <Link href="/report" className="text-primary">
+        Download your report →
+      </Link>
     </div>
   );
 }

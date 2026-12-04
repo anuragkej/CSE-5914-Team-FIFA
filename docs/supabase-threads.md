@@ -7,7 +7,7 @@ with `requestAuth()`. Pages: `/signup`, `/login`, `/verify`, `/reset-password`; 
 
 Dashboard settings the team needs (Authentication → URL Configuration):
 - Site URL: the production Vercel URL.
-- Redirect URLs: `http://localhost:3000/**` and `https://<vercel-domain>/**` (confirmation links go to `/login`, reset links to `/reset-password`).
+- Redirect URLs: `http://localhost:3000/**` and `https://<vercel-domain>/**` (confirmation and reset links use `/auth/callback`, which exchanges the code for a session).
 - Email confirmation is on by default; the built-in mailer is heavily rate limited, so add custom SMTP for real use or turn confirmation off for class demos.
 
 ## Listing discussions
@@ -22,5 +22,10 @@ Dashboard settings the team needs (Authentication → URL Configuration):
 
 Text is capped at 1000 characters by a check constraint. `listings` is empty today, so the page shows an empty state until rows are loaded (with `is_demo = false`, otherwise RLS hides them).
 
-## saved_analyses vs reports
-The repo's only migration (`20261113045000_saved_analyses.sql`) creates `saved_analyses`, which does not exist in the live project; the live project has `reports` and `report_*` tables instead, and `authenticated` has no insert grant on `reports`. The saved-analysis code already falls back to in-memory storage when the table is missing, so it keeps working. This change leaves both alone. The team should pick one: apply the existing `saved_analyses` migration (additive, does not touch `reports`), or port saving to `reports` and add an insert grant + policy for it.
+## Saved analyses and preferences
+
+Apply `supabase/migrations/20261113045000_saved_analyses.sql` followed by
+`supabase/migrations/20261204090000_product_flows.sql` to add the tables used by this app.
+These migrations do not change the legacy `reports` tables. Account writes now report errors;
+there is no server-memory success fallback. Students can separately choose to save reports on
+their device. See [product setup](product-setup.md) for rollout and verification steps.

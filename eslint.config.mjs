@@ -12,6 +12,9 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    "public/pdf.worker.min.mjs",
+    "playwright-report/**",
+    "test-results/**",
   ]),
   {
     files: ["src/**/*.{ts,tsx}"],
@@ -23,7 +26,8 @@ const eslintConfig = defineConfig([
           patterns: [
             {
               group: ["@supabase/*"],
-              message: "Only src/adapters/supabase.ts talks to Supabase. Use requestAuth().",
+              message:
+                "Only src/adapters/supabase.ts talks to Supabase. Use requestAuth().",
             },
           ],
         },
