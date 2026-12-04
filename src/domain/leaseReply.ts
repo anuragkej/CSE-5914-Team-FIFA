@@ -38,7 +38,9 @@ export type LeaseReply = LeaseAnswer | LeaseRefusal;
 
 export type ChatResult = LeaseReply | { kind: "key_missing" };
 
-export const leaseReplySchema = z.discriminatedUnion("kind", [
+// Zod 4 emits `oneOf` for discriminatedUnion, which OpenAI strict outputs reject.
+// The literal `kind` values keep these union branches exclusive while emitting `anyOf`.
+export const leaseReplySchema = z.union([
   z.object({
     kind: z.literal("answer"),
     topic: z
