@@ -3,26 +3,17 @@ import {
   openAiKeyPresent,
   openAiLeaseReplyModel,
 } from "@/adapters/openaiLeaseModel";
-import { handleChatRequest, questionFromChatBody } from "@/app/chatHandler";
-import { reportAnswer } from "@/domain/reportAnswer";
-import { isAnalysis } from "@/domain/savedAnalyses";
+import { handleChatRequest } from "@/app/chatHandler";
 import { replyText } from "@/app/replyText";
 
 export const maxDuration = 30;
 
 export async function POST(request: Request): Promise<Response> {
   const body = await readJson(request);
-  const input = questionFromChatBody(body);
-  const direct =
-    input && isAnalysis(input.analysis)
-      ? reportAnswer(input.question, input.analysis)
-      : null;
-  const result =
-    direct ??
-    (await handleChatRequest(input ?? {}, {
-      hasApiKey: openAiKeyPresent(),
-      model: openAiLeaseReplyModel(),
-    }));
+  const result = await handleChatRequest(body, {
+    hasApiKey: openAiKeyPresent(),
+    model: openAiLeaseReplyModel(),
+  });
   const stream = createUIMessageStream({
     execute({ writer }) {
       writer.write({ type: "start", messageMetadata: result });

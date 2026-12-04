@@ -29,7 +29,7 @@ export function refusalText(reason: RefusalReason): string {
     case "jailbreak":
       return "That question tried to change the instructions. Ask about this lease instead.";
     case "not_in_analysis":
-      return "That answer would have used a number that is not in this analysis, so it was dropped.";
+      return "The report does not contain enough verified information to answer that. Check the lease or confirm with your landlord.";
     default: {
       const unreachable: never = reason;
       return unreachable;
@@ -59,7 +59,8 @@ export function topicLabel(topic: Topic): string {
 }
 
 export function isChatHttpResult(value: unknown): value is ChatHttpResult {
-  const record = value && typeof value === "object" ? (value as { kind?: unknown }) : null;
+  const record =
+    value && typeof value === "object" ? (value as { kind?: unknown }) : null;
   if (!record || typeof record.kind !== "string") return false;
   switch (record.kind) {
     case "answer":
