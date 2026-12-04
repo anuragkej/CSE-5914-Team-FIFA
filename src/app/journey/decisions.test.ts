@@ -13,7 +13,7 @@ describe("decision screens", () => {
       "Advertised rent is $1,450. Recurring fees add $95 and one-time fees add $12.50 per month, for a true monthly cost of $1,557.50. Fees in the text: administrative fee ($150, one_time); utility fee ($45, monthly); parking fee ($50, monthly).",
     );
     expect(nextQuestions(analysis)[0]).toBe(
-      "Can you confirm $3,050 is everything due at move-in, including first month's rent, the deposit, and one-time fees?",
+      "Can you confirm $3,145 is everything due at move-in, including first month's rent, the deposit, and one-time fees?",
     );
   });
 

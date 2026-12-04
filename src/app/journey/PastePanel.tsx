@@ -10,7 +10,7 @@ import { browserDraftStore, saveDraft } from "./draft";
 
 export function PastePanel() {
   const router = useRouter();
-  const [text, setText] = useState(sampleDocuments[0].text);
+  const [text, setText] = useState("");
   const [error, setError] = useState<string | null>(null);
   const ready = text.trim().length >= MIN_TEXT_LENGTH;
 
@@ -27,17 +27,32 @@ export function PastePanel() {
       setError(parsed.error);
       return;
     }
-    saveDraft(browserDraftStore(), parsed.input);
-    router.push("/analyze/review");
+    try {
+      saveDraft(browserDraftStore(), parsed.input);
+      router.push("/analyze/review");
+    } catch {
+      setError(
+        "Could not store the draft. Allow browser storage and try again.",
+      );
+    }
   }
 
   return (
     <div className="flex flex-col gap-5">
       <div className="flex flex-wrap gap-3">
-        <Button variant="outline" nativeButton={false} render={<Link href="/analyze/upload" />}>
+        <Button
+          variant="outline"
+          nativeButton={false}
+          render={<Link href="/analyze/upload" />}
+        >
           Upload PDF
         </Button>
-        <Button type="button">Paste lease / listing</Button>
+        <span
+          aria-current="page"
+          className="rounded-md bg-primary px-4 py-2 text-white"
+        >
+          Paste lease / listing
+        </span>
       </div>
       <section className="flex flex-col gap-3 rounded-xl border border-border bg-white p-6">
         <label htmlFor="listing-text" className="font-semibold">
@@ -51,10 +66,18 @@ export function PastePanel() {
           className="w-full rounded-xl border border-border bg-background p-4 text-base"
         />
         <div className="flex flex-wrap gap-3">
-          <Button type="button" variant="outline" onClick={() => fill("standard-lease")}>
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => fill("standard-lease")}
+          >
             Use campus lease sample
           </Button>
-          <Button type="button" variant="outline" onClick={() => fill("suspicious-sublease")}>
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => fill("suspicious-sublease")}
+          >
             Try suspicious sublease
           </Button>
         </div>
@@ -64,7 +87,9 @@ export function PastePanel() {
           Review details →
         </Button>
         <p className={ready ? "text-success" : "text-muted-foreground"}>
-          {ready ? "✓  Sample text meets the minimum length" : "Paste at least a few sentences of the lease or listing."}
+          {ready
+            ? "✓  Text meets the minimum length"
+            : "Paste at least a few sentences of the lease or listing."}
         </p>
       </div>
       {error && <p className="text-sm text-destructive">{error}</p>}

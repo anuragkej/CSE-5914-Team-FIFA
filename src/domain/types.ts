@@ -1,3 +1,4 @@
+import type { CostSharing } from "./costSharing";
 /** All money is integer cents to avoid float drift in cost math. */
 export type Cents = number;
 
@@ -90,10 +91,7 @@ export interface Comparable {
 }
 
 export type MarketVerdict =
-  | "below_market"
-  | "at_market"
-  | "above_market"
-  | "unknown";
+  "below_market" | "at_market" | "above_market" | "unknown";
 
 export interface MarketComparison {
   fmr: Cents | null;
@@ -107,13 +105,14 @@ export interface MarketComparison {
 export interface PropertyRecord {
   parcelId: string;
   siteAddress: string;
-  ownerName: string;
+  ownerName: string | null;
   ownerMailingAddress: string;
   lastTransferDate: string;
   source: string;
 }
 
-export type OwnershipStatus = "match" | "mismatch" | "no_record" | "not_checked";
+export type OwnershipStatus =
+  "match" | "mismatch" | "no_record" | "owner_unavailable" | "not_checked";
 
 export interface OwnershipCheck {
   status: OwnershipStatus;
@@ -123,10 +122,14 @@ export interface OwnershipCheck {
 }
 
 export interface AnalysisInput {
+  sharing?: CostSharing;
   text: string;
   address?: string;
   bedrooms?: number;
   landlordName?: string;
+  monthlyRent?: number;
+  securityDeposit?: number;
+  leaseTermMonths?: number;
 }
 
 export type VerdictTone = "stop" | "caution" | "clear" | "incomplete";
@@ -139,6 +142,7 @@ export interface Verdict {
 }
 
 export interface Analysis {
+  sharing?: CostSharing;
   terms: ExtractedTerms;
   cost: CostBreakdown | null;
   market: MarketComparison;

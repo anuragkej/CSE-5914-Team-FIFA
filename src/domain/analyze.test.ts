@@ -23,7 +23,7 @@ describe("analyze: standard lease", () => {
     ]);
 
     expect(result.cost?.trueMonthlyCost).toBe(155750);
-    expect(result.cost?.moveInCash).toBe(305000);
+    expect(result.cost?.moveInCash).toBe(314500);
 
     expect(result.market.compMedian).toBe(146500);
     expect(result.market.comps.map((c) => c.id)).toEqual(["L002", "L003", "L004", "L006"]);

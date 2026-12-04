@@ -28,7 +28,12 @@ const ASKS: Record<string, Ask> = {
   OWNERSHIP_MISMATCH: (ctx) => [
     `County records list ${ctx.ownership.record?.ownerName ?? "someone else"} as the owner. Can you show a management agreement or the owner's written consent to sublease?`,
   ],
-  NO_PARCEL_RECORD: () => ["What is the exact street address and unit number, as the county auditor lists it?"],
+  OWNER_INFORMATION_UNAVAILABLE: () => [
+    "Can you provide the property owner's name and confirm your authority to rent this unit?",
+  ],
+  NO_PARCEL_RECORD: () => [
+    "What is the exact street address and unit number, as the county auditor lists it?",
+  ],
   DEPOSIT_OVER_TWO_MONTHS: () => [
     "Can the security deposit be lowered to one month's rent?",
     "Will the part of the deposit above one month's rent earn the 5% yearly interest Ohio requires (ORC 5321.16(A)), and when is it paid?",
@@ -37,18 +42,32 @@ const ASKS: Record<string, Ask> = {
     "Will the part of the deposit above one month's rent earn the 5% yearly interest Ohio requires (ORC 5321.16(A)), and when is it paid?",
   ],
   NON_REFUNDABLE_DEPOSIT: (ctx) => {
-    const fee = ctx.terms.fees.find((f) => f.category === "deposit" && !f.refundable);
-    return [`What does the ${fee?.label ?? "non-refundable deposit"} pay for, and can it be refunded or removed?`];
+    const fee = ctx.terms.fees.find(
+      (f) => f.category === "deposit" && !f.refundable,
+    );
+    return [
+      `What does the ${fee?.label ?? "non-refundable deposit"} pay for, and can it be refunded or removed?`,
+    ];
   },
   RENT_FAR_BELOW_MARKET: () => [TOUR_FIRST],
   RENT_ABOVE_MARKET: (ctx) =>
     ctx.market.compMedian === null
       ? []
-      : [`Similar units nearby rent for about ${dollars(ctx.market.compMedian)}. Is there room to lower the rent?`],
-  HIGH_HIDDEN_COSTS: () => ["Which of these fees are optional, and can any of them be waived?"],
-  HIGH_LATE_FEE: () => ["Can the late fee be lowered, or the grace period made longer?"],
-  AUTO_RENEWAL: () => ["What is the last day I can give notice so the lease does not renew, and does it have to be in writing?"],
-  RENT_NOT_FOUND: () => ["What is the monthly rent, and is it the same every month of the lease?"],
+      : [
+          `Similar units nearby rent for about ${dollars(ctx.market.compMedian)}. Is there room to lower the rent?`,
+        ],
+  HIGH_HIDDEN_COSTS: () => [
+    "Which of these fees are optional, and can any of them be waived?",
+  ],
+  HIGH_LATE_FEE: () => [
+    "Can the late fee be lowered, or the grace period made longer?",
+  ],
+  AUTO_RENEWAL: () => [
+    "What is the last day I can give notice so the lease does not renew, and does it have to be in writing?",
+  ],
+  RENT_NOT_FOUND: () => [
+    "What is the monthly rent, and is it the same every month of the lease?",
+  ],
 };
 
 /**
@@ -56,12 +75,16 @@ const ASKS: Record<string, Ask> = {
  * Follows flag order (most severe first), then adds two that apply to every lease.
  */
 export function questionsFor(ctx: QuestionContext): string[] {
-  const questions = ctx.flags.flatMap((flag) => ASKS[flag.code]?.(ctx, flag) ?? []);
+  const questions = ctx.flags.flatMap(
+    (flag) => ASKS[flag.code]?.(ctx, flag) ?? [],
+  );
   if (ctx.cost) {
     questions.push(
       `Can you confirm ${dollars(ctx.cost.moveInCash)} is everything due at move-in, including first month's rent, the deposit, and one-time fees?`,
     );
   }
-  questions.push("Which utilities are not included in the rent, and what do they usually cost each month?");
+  questions.push(
+    "Which utilities are not included in the rent, and what do they usually cost each month?",
+  );
   return [...new Set(questions)];
 }

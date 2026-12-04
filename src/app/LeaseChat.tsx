@@ -10,7 +10,11 @@ import type { Analysis } from "@/domain/types";
 import type { ChatHttpResult } from "./chatHandler";
 import { isChatHttpResult, refusalText, topicLabel } from "./replyText";
 
-const DEFAULT_SUGGESTIONS = ["What is the real monthly cost?", "What fees are included?", "Does anything here look like a scam?"];
+const DEFAULT_SUGGESTIONS = [
+  "What is the real monthly cost?",
+  "What fees are included?",
+  "Does anything here look like a scam?",
+];
 
 export function LeaseChat({
   analysis,
@@ -20,7 +24,13 @@ export function LeaseChat({
   suggestions?: readonly string[];
 }) {
   const sessionKey = `${analysis.terms.address ?? ""}:${analysis.cost?.trueMonthlyCost ?? "none"}:${analysis.verdict.tone}`;
-  return <LeaseChatSession key={sessionKey} analysis={analysis} suggestions={suggestions} />;
+  return (
+    <LeaseChatSession
+      key={sessionKey}
+      analysis={analysis}
+      suggestions={suggestions}
+    />
+  );
 }
 
 function LeaseChatSession({
@@ -54,26 +64,41 @@ function LeaseChatSession({
   }
 
   return (
-    <section className="flex flex-col gap-4 rounded-xl border border-border bg-white p-6" aria-label="Lease chat">
+    <section
+      className="flex flex-col gap-4 rounded-xl border border-border bg-white p-6"
+      aria-label="Lease chat"
+    >
       <div>
         <h2 className="font-heading text-2xl">Ask about this lease</h2>
         <p className="text-sm text-muted-foreground">
-          Answers use the extracted analysis. A dollar amount that is not in it is dropped.
+          Answers use your report. Ask about costs, deposit, clauses, market
+          comparisons, or risk flags.
         </p>
       </div>
-      {messages.length === 0 && <p className="text-muted-foreground">Try &quot;What is the real monthly cost?&quot;</p>}
+      {messages.length === 0 && (
+        <p className="text-muted-foreground">
+          Try &quot;What is the real monthly cost?&quot;
+        </p>
+      )}
       <div className="flex flex-col gap-3">
         {messages.map((message) => (
           <MessageView key={message.id} message={message} />
         ))}
       </div>
-      {error && <p className="text-sm text-destructive">The assistant could not answer just now.</p>}
+      {error && (
+        <p className="text-sm text-destructive">
+          The assistant could not answer just now.
+        </p>
+      )}
       <div className="flex flex-wrap gap-2">
         {suggestions.map((suggestion) => (
           <button
             key={suggestion}
             type="button"
-            className={buttonVariants({ variant: "outline", className: "h-auto whitespace-normal" })}
+            className={buttonVariants({
+              variant: "outline",
+              className: "h-auto whitespace-normal",
+            })}
             disabled={pending}
             onClick={() => submit(suggestion)}
           >
@@ -105,11 +130,26 @@ function LeaseChatSession({
 }
 
 function MessageView({ message }: { message: UIMessage }) {
-  const structured = message.role === "assistant" && isChatHttpResult(message.metadata) ? message.metadata : null;
+  const structured =
+    message.role === "assistant" && isChatHttpResult(message.metadata)
+      ? message.metadata
+      : null;
   return (
-    <div className={message.role === "user" ? "rounded-xl bg-rose p-4" : "rounded-xl border border-border p-4"}>
-      <p className="font-mono text-[11px] text-primary">{message.role === "user" ? "YOU" : "LEASELENS"}</p>
-      {structured ? <StructuredReply result={structured} /> : <TextParts message={message} />}
+    <div
+      className={
+        message.role === "user"
+          ? "rounded-xl bg-rose p-4"
+          : "rounded-xl border border-border p-4"
+      }
+    >
+      <p className="font-mono text-[11px] text-primary">
+        {message.role === "user" ? "YOU" : "LEASELENS"}
+      </p>
+      {structured ? (
+        <StructuredReply result={structured} />
+      ) : (
+        <TextParts message={message} />
+      )}
     </div>
   );
 }
@@ -133,21 +173,39 @@ function StructuredReply({ result }: { result: ChatHttpResult }) {
     case "answer":
       return (
         <div className="mt-2 flex flex-col gap-2">
-          <p className="font-mono text-[11px] text-muted-foreground">{topicLabel(result.topic).toUpperCase()}</p>
+          <p className="font-mono text-[11px] text-muted-foreground">
+            {topicLabel(result.topic).toUpperCase()}
+          </p>
           <p className="text-lg">{result.answer}</p>
-          {result.citations.length > 0 && <p className="text-sm text-muted-foreground">From {result.citations.join(", ")}</p>}
+          {result.citations.length > 0 && (
+            <p className="text-sm text-muted-foreground">
+              From {result.citations.join(", ")}
+            </p>
+          )}
         </div>
       );
     case "refusal":
       return <p className="mt-2 text-lg">{refusalText(result.reason)}</p>;
     case "key_missing":
       return (
-        <p className="mt-2 text-lg">The assistant is not configured on this server. The numbers in the analysis are still available.</p>
+        <p className="mt-2 text-lg">
+          The assistant is not configured on this server. The numbers in the
+          analysis are still available.
+        </p>
       );
     case "invalid":
-      return <p className="mt-2 text-lg">That question could not be read. Ask about this analysis.</p>;
+      return (
+        <p className="mt-2 text-lg">
+          That question could not be read. Ask about this analysis.
+        </p>
+      );
     case "unavailable":
-      return <p className="mt-2 text-lg">The assistant could not answer just now. The analysis numbers are unchanged.</p>;
+      return (
+        <p className="mt-2 text-lg">
+          The assistant could not answer just now. The analysis numbers are
+          unchanged.
+        </p>
+      );
     default: {
       const unreachable: never = result;
       return unreachable;

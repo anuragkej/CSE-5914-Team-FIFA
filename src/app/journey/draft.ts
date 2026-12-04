@@ -19,13 +19,24 @@ export function loadDraft(store: DraftStore): AnalysisInput | null {
     const parsed: unknown = JSON.parse(raw);
     if (!parsed || typeof parsed !== "object") return null;
     const record = parsed as Partial<AnalysisInput>;
-    if (typeof record.text !== "string" || record.text.trim().length < MIN_TEXT_LENGTH) return null;
-    const bedrooms = typeof record.bedrooms === "number" && Number.isInteger(record.bedrooms) ? record.bedrooms : undefined;
+    if (
+      typeof record.text !== "string" ||
+      record.text.trim().length < MIN_TEXT_LENGTH
+    )
+      return null;
+    const bedrooms =
+      typeof record.bedrooms === "number" && Number.isInteger(record.bedrooms)
+        ? record.bedrooms
+        : undefined;
     return {
+      ...record,
       text: record.text,
       address: typeof record.address === "string" ? record.address : undefined,
       bedrooms,
-      landlordName: typeof record.landlordName === "string" ? record.landlordName : undefined,
+      landlordName:
+        typeof record.landlordName === "string"
+          ? record.landlordName
+          : undefined,
     };
   } catch {
     return null;

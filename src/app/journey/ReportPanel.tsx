@@ -1,47 +1,52 @@
 "use client";
-
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { money } from "@/app/format";
 import type { Analysis } from "@/domain/types";
-import { browserAnalysisStore, loadAnalysis } from "./analysisStore";
-
+import { resolveAnalysis } from "@/app/product/resolveAnalysis";
+import { downloadReport } from "@/app/product/exportReport";
+import { PersonalCosts } from "@/app/product/CostSharing";
+import { SaveAnalysisButton } from "@/app/SaveAnalysisButton";
 export function ReportPanel() {
-  const [analysis, setAnalysis] = useState<Analysis | null | undefined>(undefined);
-
-  if (analysis === undefined) {
+  const [analysis, setAnalysis] = useState<Analysis | null | undefined>();
+  useEffect(() => {
+    void resolveAnalysis()
+      .then(setAnalysis)
+      .catch(() => setAnalysis(null));
+  }, []);
+  if (analysis === undefined) return <p>Loading report…</p>;
+  if (!analysis)
     return (
-      <Button type="button" onClick={() => setAnalysis(loadAnalysis(browserAnalysisStore()))}>
-        Open the saved report
-      </Button>
+      <Link href="/analyze/upload">Upload a lease to create a report</Link>
     );
-  }
-
-  if (analysis === null) {
-    return (
-      <p className="text-muted-foreground">
-        No report is saved in this browser.{" "}
-        <Link href="/analysis" className="text-primary">
-          Run an analysis
-        </Link>
-        .
-      </p>
-    );
-  }
-
   return (
-    <section className="flex max-w-2xl flex-col gap-3 rounded-xl border border-border bg-white p-6">
-      <p className="font-mono text-xs text-primary">{analysis.verdict.tone.toUpperCase()}</p>
+    <section className="flex flex-col gap-4 rounded-xl border bg-white p-6">
       <h2 className="font-heading text-3xl">{analysis.verdict.headline}</h2>
+      <p>{analysis.terms.address}</p>
       <p>{analysis.verdict.summary}</p>
-      <p className="font-heading text-4xl">{money(analysis.cost?.trueMonthlyCost ?? null)}</p>
-      <p className="text-sm text-muted-foreground">
-        {analysis.terms.address ?? "Address not found"}. Market and county figures in this report are sample data.
+      <p className="text-3xl">
+        {money(analysis.cost?.trueMonthlyCost ?? null)}
       </p>
-      <Button nativeButton={false} render={<Link href="/analysis/overview" />}>
-        Open the full overview →
-      </Button>
+      <PersonalCosts analysis={analysis} />
+      <div className="flex flex-wrap gap-3">
+        <Button onClick={() => downloadReport(analysis, "txt")}>
+          Download report
+        </Button>
+        <Button
+          variant="outline"
+          onClick={() => downloadReport(analysis, "json")}
+        >
+          Download JSON
+        </Button>
+        <Button variant="outline" onClick={() => window.print()}>
+          Print / Save PDF
+        </Button>
+      </div>
+      <SaveAnalysisButton analysis={analysis} />
+      <Link href="/analysis/overview" className="text-primary">
+        Open full report →
+      </Link>
     </section>
   );
 }
