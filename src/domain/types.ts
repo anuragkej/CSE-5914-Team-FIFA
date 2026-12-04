@@ -1,3 +1,4 @@
+import type { CostSharing } from "./costSharing";
 /** All money is integer cents to avoid float drift in cost math. */
 export type Cents = number;
 
@@ -121,6 +122,7 @@ export interface OwnershipCheck {
 }
 
 export interface AnalysisInput {
+  sharing?: CostSharing;
   text: string;
   address?: string;
   bedrooms?: number;
@@ -140,6 +142,7 @@ export interface Verdict {
 }
 
 export interface Analysis {
+  sharing?: CostSharing;
   terms: ExtractedTerms;
   cost: CostBreakdown | null;
   market: MarketComparison;

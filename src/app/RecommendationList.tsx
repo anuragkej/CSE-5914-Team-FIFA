@@ -77,10 +77,11 @@ export function RecommendationList({
     <section className="flex flex-col gap-4" aria-label="Recommendations">
       <div>
         <h2 className="font-heading text-2xl">
-          Start with the lowest real cost
+          Start with the lowest household cost
         </h2>
         <p className="text-muted-foreground">
-          Ranked by true monthly cost. Blocked leases are listed separately.
+          Ranked by household monthly cost. Blocked leases are listed
+          separately.
         </p>
       </div>
       {ranking.winner && (

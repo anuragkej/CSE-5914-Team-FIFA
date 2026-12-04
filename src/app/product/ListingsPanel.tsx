@@ -1,4 +1,5 @@
 "use client";
+import { splitCents } from "@/domain/costSharing";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
@@ -26,6 +27,7 @@ export function ListingsPanel({
     [p, setP] = useState<Preferences>(DEFAULT_PREFERENCES),
     [note, setNote] = useState("Loading available listings…"),
     [loading, setLoading] = useState(true);
+  const [preferencesReady, setPreferencesReady] = useState(false);
   const [search, setSearch] = useState("");
   async function refresh() {
     setLoading(true);
@@ -54,7 +56,10 @@ export function ListingsPanel({
         );
         const remote = await loadPreferencesAction();
         if (!cancel) setP(remote ?? (v.success ? v.data : DEFAULT_PREFERENCES));
-      } catch {}
+      } catch {
+      } finally {
+        if (!cancel) setPreferencesReady(true);
+      }
     })();
     return () => {
       cancel = true;
@@ -70,6 +75,12 @@ export function ListingsPanel({
         address: l.address,
         bedrooms: l.bedrooms ?? undefined,
         monthlyRent: l.rent,
+        sharing: {
+          people: p.householdSize,
+          method: "equal",
+          personIndex: 0,
+          rentShares: [],
+        },
       });
       router.push("/analyze/review");
     } catch {
@@ -82,9 +93,12 @@ export function ListingsPanel({
     <div className="flex flex-col gap-4">
       {recommended && (
         <p>
-          Up to ${p.budget.toLocaleString()} rent · {p.bedrooms ?? "Any"}{" "}
-          bedrooms · Within {p.distanceMiles} miles of OSU. Sorted by rent, then
-          distance.
+          Up to ${p.budget.toLocaleString()} rent{" "}
+          {p.budgetBasis === "person"
+            ? `per person with ${p.householdSize} equal contributors`
+            : "for the entire household"}{" "}
+          · {p.bedrooms ?? "Any"} bedrooms · Within {p.distanceMiles} miles of
+          OSU. Sorted by rent, then distance.
         </p>
       )}
       <div className="flex flex-wrap gap-3">
@@ -140,6 +154,13 @@ export function ListingsPanel({
               .
             </p>
           )}
+          {p.budgetBasis === "person" && (
+            <p>
+              Estimated personal advertised rent:{" "}
+              {money(splitCents(l.rent, p.householdSize)[0])} with{" "}
+              {p.householdSize} equal contributors. Fees are additional.
+            </p>
+          )}
           <details>
             <summary className="cursor-pointer text-primary">
               View listing details
@@ -151,7 +172,9 @@ export function ListingsPanel({
             <p>{l.bathrooms ?? "Unknown"} bathrooms</p>
           </details>
           <div className="flex flex-wrap gap-3">
-            <Button onClick={() => analyze(l)}>Analyze this listing</Button>
+            <Button disabled={!preferencesReady} onClick={() => analyze(l)}>
+              Analyze this listing
+            </Button>
             {l.communityId && (
               <Link
                 className="p-2 text-primary"

@@ -7,7 +7,7 @@ import { loadPreferencesAction } from "./preferenceActions";
 import { preferencesSchema, PREFERENCE_KEY } from "@/domain/preferences";
 export function DashboardSummary() {
   const [count, setCount] = useState<number | null>(null),
-    [budget, setBudget] = useState<number | null>(null);
+    [budget, setBudget] = useState<string | null>(null);
   useEffect(() => {
     let cancel = false;
     void (async () => {
@@ -33,10 +33,14 @@ export function DashboardSummary() {
           JSON.parse(localStorage.getItem(PREFERENCE_KEY) ?? "null"),
         );
         const remote = await loadPreferencesAction();
-        if (!cancel)
+        if (!cancel) {
+          const p = remote ?? (saved.success ? saved.data : null);
           setBudget(
-            remote?.budget ?? (saved.success ? saved.data.budget : null),
+            p
+              ? `$${p.budget.toLocaleString()} ${p.budgetBasis === "person" ? "per person" : "per household"}`
+              : null,
           );
+        }
       } catch {}
     })();
     return () => {
@@ -49,7 +53,7 @@ export function DashboardSummary() {
         ["Your reports", count === null ? "Loading…" : String(count), "/saved"],
         [
           "Monthly rent budget",
-          budget === null ? "Set your budget" : "$" + budget.toLocaleString(),
+          budget === null ? "Set your budget" : budget,
           "/preferences",
         ],
         [

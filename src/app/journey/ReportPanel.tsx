@@ -6,6 +6,7 @@ import { money } from "@/app/format";
 import type { Analysis } from "@/domain/types";
 import { resolveAnalysis } from "@/app/product/resolveAnalysis";
 import { downloadReport } from "@/app/product/exportReport";
+import { PersonalCosts } from "@/app/product/CostSharing";
 import { SaveAnalysisButton } from "@/app/SaveAnalysisButton";
 export function ReportPanel() {
   const [analysis, setAnalysis] = useState<Analysis | null | undefined>();
@@ -27,6 +28,7 @@ export function ReportPanel() {
       <p className="text-3xl">
         {money(analysis.cost?.trueMonthlyCost ?? null)}
       </p>
+      <PersonalCosts analysis={analysis} />
       <div className="flex flex-wrap gap-3">
         <Button onClick={() => downloadReport(analysis, "txt")}>
           Download report

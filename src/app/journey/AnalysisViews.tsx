@@ -10,6 +10,8 @@ import { RecommendationList } from "@/app/RecommendationList";
 import { SaveAnalysisButton } from "@/app/SaveAnalysisButton";
 import { listAnalysesAction } from "@/app/savedAnalysisActions";
 import type { RankableAnalysis } from "@/domain/rank";
+import { PersonalCosts } from "@/app/product/CostSharing";
+import { saveAnalysis, browserAnalysisStore } from "./analysisStore";
 import { dangerFlags } from "./analysisStore";
 import { resolveAnalysis } from "@/app/product/resolveAnalysis";
 import { localReports } from "@/app/product/library";
@@ -29,7 +31,7 @@ export function AnalysisView({
 }: {
   title: string;
   kicker: string;
-  children: (analysis: Analysis) => ReactNode;
+  children: (analysis: Analysis, onChange: (a: Analysis) => void) => ReactNode;
 }) {
   const [analysis, setAnalysis] = useState<Analysis | null | undefined>(
     undefined,
@@ -76,12 +78,22 @@ export function AnalysisView({
           .
         </p>
       )}
-      {analysis && children(analysis)}
+      {analysis &&
+        children(analysis, (next) => {
+          saveAnalysis(browserAnalysisStore(), next);
+          setAnalysis(next);
+        })}
     </div>
   );
 }
 
-export function OverviewBody({ analysis }: { analysis: Analysis }) {
+export function OverviewBody({
+  analysis,
+  onChange,
+}: {
+  analysis: Analysis;
+  onChange?: (a: Analysis) => void;
+}) {
   const cost = analysis.cost;
   return (
     <div className="flex flex-col gap-4">
@@ -94,7 +106,7 @@ export function OverviewBody({ analysis }: { analysis: Analysis }) {
       </section>
       <div className="grid gap-4 md:grid-cols-3">
         <Fact
-          label="TRUE MONTHLY COST"
+          label="HOUSEHOLD MONTHLY COST"
           value={cost ? money(cost.trueMonthlyCost) : "—"}
           note={`Advertised rent ${money(analysis.terms.monthlyRent)}`}
           href="/analysis/cost"
@@ -124,6 +136,7 @@ export function OverviewBody({ analysis }: { analysis: Analysis }) {
             <li key={f.code}>{f.detail}</li>
           ))}
       </ul>
+      <PersonalCosts analysis={analysis} onApply={onChange} />
       <SaveAnalysisButton analysis={analysis} />
       <Link href="/checklist" className="text-primary">
         Questions and decision checklist →
@@ -210,7 +223,13 @@ function Fact({
   );
 }
 
-export function CostBody({ analysis }: { analysis: Analysis }) {
+export function CostBody({
+  analysis,
+  onChange,
+}: {
+  analysis: Analysis;
+  onChange?: (a: Analysis) => void;
+}) {
   const cost = analysis.cost;
   if (!cost)
     return (
@@ -218,7 +237,10 @@ export function CostBody({ analysis }: { analysis: Analysis }) {
     );
   return (
     <div className="flex flex-col gap-4">
+      <p className="text-sm text-muted-foreground">Entire household</p>
       <p className="font-heading text-5xl">{money(cost.trueMonthlyCost)}</p>
+      <PersonalCosts analysis={analysis} onApply={onChange} />
+      <SaveAnalysisButton analysis={analysis} />
       <p className="text-muted-foreground">
         Estimated true monthly cost from the fees in the text. Deposits stay in
         move-in cash.
@@ -379,7 +401,9 @@ export function ScamBody({ analysis }: { analysis: Analysis }) {
 export function OverviewPageBody() {
   return (
     <AnalysisView title="Here is the read." kicker="ANALYSIS">
-      {(analysis) => <OverviewBody analysis={analysis} />}
+      {(analysis, onChange) => (
+        <OverviewBody analysis={analysis} onChange={onChange} />
+      )}
     </AnalysisView>
   );
 }
@@ -387,7 +411,9 @@ export function OverviewPageBody() {
 export function CostPageBody() {
   return (
     <AnalysisView title="What it actually costs." kicker="TRUE COST">
-      {(analysis) => <CostBody analysis={analysis} />}
+      {(analysis, onChange) => (
+        <CostBody analysis={analysis} onChange={onChange} />
+      )}
     </AnalysisView>
   );
 }

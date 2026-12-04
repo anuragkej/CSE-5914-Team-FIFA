@@ -13,6 +13,7 @@ export function SaveAnalysisButton({ analysis }: { analysis: Analysis }) {
     setBusy(true);
     try {
       const result = await saveAnalysisAction(analysis);
+      if (result.kind === "saved") updateSavedUrl(result.id, "account");
       setNote(
         result.kind === "saved"
           ? "Saved to your account."
@@ -32,7 +33,8 @@ export function SaveAnalysisButton({ analysis }: { analysis: Analysis }) {
         <Button
           onClick={() => {
             try {
-              storeLocalReport(analysis);
+              const id = storeLocalReport(analysis);
+              updateSavedUrl(id, "device");
               setNote("Saved on this device.");
             } catch {
               setNote(
@@ -62,4 +64,11 @@ export function SaveAnalysisButton({ analysis }: { analysis: Analysis }) {
       )}
     </div>
   );
+}
+
+function updateSavedUrl(id: string, storage: "device" | "account") {
+  const url = new URL(window.location.href);
+  url.searchParams.set("id", id);
+  url.searchParams.set("storage", storage);
+  window.history.replaceState(window.history.state, "", url);
 }

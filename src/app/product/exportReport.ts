@@ -1,3 +1,4 @@
+import { sharedCosts, DEFAULT_SHARING } from "@/domain/costSharing";
 import type { Analysis } from "@/domain/types";
 import { money } from "@/app/format";
 
@@ -12,6 +13,9 @@ export function reportText(analysis: Analysis): string {
     "Base rent: " + money(analysis.terms.monthlyRent),
     "Estimated monthly cost: " + money(analysis.cost?.trueMonthlyCost ?? null),
     "Move-in cash: " + money(analysis.cost?.moveInCash ?? null),
+    "",
+    "Household and your share",
+    ...sharingLines(analysis),
     "",
     "Fees",
     ...analysis.terms.fees.map(
@@ -51,4 +55,17 @@ export function downloadReport(analysis: Analysis, format: "txt" | "json") {
   link.download = "leaselens-report." + format;
   link.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function sharingLines(analysis: Analysis): string[] {
+  const view = sharedCosts(analysis, analysis.sharing ?? DEFAULT_SHARING);
+  if (!view) return ["A rent amount is needed to calculate shares."];
+  return [
+    `${view.settings.people} people; ${view.settings.method} base-rent split; your position: Person ${view.settings.personIndex + 1}.`,
+    ...view.rows.map(
+      (r) =>
+        `${r.label}: household ${money(r.household)}; your share ${money(r.personal)}`,
+    ),
+    "Other costs are split equally. Extra pennies are assigned to the last people. Unknown utilities and optional charges are additional.",
+  ];
 }

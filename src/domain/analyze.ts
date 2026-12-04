@@ -1,3 +1,4 @@
+import { validateSharing } from "./costSharing";
 import { bedroomOverride } from "./bedrooms";
 import { computeCost } from "./cost";
 import { compareToMarket } from "./market";
@@ -25,6 +26,9 @@ export async function analyze(
     landlordName: input.landlordName?.trim() || extracted.landlordName,
   };
 
+  const sharing = input.sharing
+    ? validateSharing(input.sharing, terms.monthlyRent)
+    : undefined;
   const [fmr, comps, record] = await Promise.all([
     ports.market.fairMarketRent(),
     terms.bedrooms === null
@@ -54,5 +58,14 @@ export async function analyze(
   const flags = evaluateRules({ terms, cost, market, ownership });
   const verdict = deriveVerdict(flags, cost);
   const questions = questionsFor({ terms, cost, market, ownership, flags });
-  return { terms, cost, market, ownership, flags, verdict, questions };
+  return {
+    terms,
+    cost,
+    market,
+    ownership,
+    flags,
+    verdict,
+    questions,
+    ...(sharing ? { sharing } : {}),
+  };
 }

@@ -84,3 +84,23 @@ On the configured preview, also verify:
 
 Live account isolation, email delivery, RentCast availability, and the deployed preview
 must be checked with the team's credentials. Local builds cannot establish those facts.
+
+## Household and personal budgets
+
+Lease values, risk checks, market comparisons and saved-report rankings use the entire
+household. On the review screen, confirm 1–20 contributors and your position in the split.
+Equal splits allocate every cent; remainder pennies go to the last people. Custom amounts
+must reconcile to base rent. Shared monthly charges, deposits and other included fees remain
+split equally in custom mode; these assumptions are displayed. Splitting costs is a budgeting
+estimate and does not establish a roommate agreement or permitted occupancy.
+
+Reports retain sharing settings in their existing JSON storage, support editing a split and
+saving a new report version, and include household/personal amounts in exports. Existing
+reports without sharing settings remain readable with a default of one contributor. Household
+costs are recalculated from their stored terms when reopened. No additional database migration
+is needed for this feature.
+
+Housing preferences now distinguish a household rent budget from a per-person rent budget.
+Per-person discovery multiplies the budget by the confirmed group size and shows the equal
+advertised-rent estimate for one person. Fees are additional; availability does not confirm
+occupancy permission. The selected group size follows a listing into the lease review.

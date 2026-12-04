@@ -70,6 +70,42 @@ export function PreferencesForm() {
       className="flex max-w-2xl flex-col gap-5 rounded-xl border bg-white p-6"
     >
       <fieldset disabled={!ready || pending} className="flex flex-col gap-5">
+        <div className="flex flex-col gap-2">
+          <label htmlFor="budget-basis">This budget is for</label>
+          <select
+            id="budget-basis"
+            value={value.budgetBasis}
+            onChange={(e) =>
+              setValue({
+                ...value,
+                budgetBasis: e.target.value as "person" | "household",
+              })
+            }
+            className="rounded border p-2"
+          >
+            <option value="household">Entire household</option>
+            <option value="person">Me, per person</option>
+          </select>
+        </div>
+        <label className="flex flex-col gap-2">
+          People sharing the listing
+          <input
+            required
+            type="number"
+            min="1"
+            max="20"
+            value={value.householdSize}
+            onChange={(e) =>
+              setValue({ ...value, householdSize: Number(e.target.value) })
+            }
+            className="rounded border p-2"
+          />
+        </label>
+        <p className="text-sm text-muted-foreground">
+          Per-person recommendations assume equal rent contributions. Listing
+          availability does not confirm that the property allows your household
+          size. Custom splits are set when reviewing a lease.
+        </p>
         <label className="flex flex-col gap-2">
           Maximum monthly rent ($)
           <input

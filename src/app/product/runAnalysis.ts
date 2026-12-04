@@ -1,3 +1,4 @@
+import { sharingSchema } from "@/domain/costSharing";
 import { leaseSummary } from "@/domain/leaseSummary";
 import { readAnalyzeForm } from "@/app/analyzeInput";
 import { deriveVerdict } from "@/domain/verdict";
@@ -42,6 +43,8 @@ export function validatedInput(value: unknown): AnalysisInput {
     (parsed.input.landlordName?.length ?? 0) > 300
   )
     throw new Error("Address or landlord name is too long.");
+  if (data.sharing !== undefined)
+    parsed.input.sharing = sharingSchema.parse(data.sharing);
   return parsed.input;
 }
 export async function runAnalysis(value: unknown) {

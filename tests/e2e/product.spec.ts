@@ -232,13 +232,11 @@ test("multi-line installment lease uses the property and base-rent allocation, n
   page,
 }) => {
   await page.goto("/analyze/upload");
-  await page
-    .getByLabel("Lease document", { exact: true })
-    .setInputFiles({
-      name: "installment-lease.pdf",
-      mimeType: "application/pdf",
-      buffer: pdf(installmentLease),
-    });
+  await page.getByLabel("Lease document", { exact: true }).setInputFiles({
+    name: "installment-lease.pdf",
+    mimeType: "application/pdf",
+    buffer: pdf(installmentLease),
+  });
   await expect(page).toHaveURL(/analyze\/review/);
   await expect(page.getByLabel("Property address")).toHaveValue(
     "55 W. 11th Apt. ABCD",
@@ -255,6 +253,145 @@ test("multi-line installment lease uses the property and base-rent allocation, n
   await page.getByRole("button", { name: "Confirm & analyze" }).click();
   await page.getByRole("button", { name: "See the overview" }).click();
   await page.getByRole("link", { name: "True cost", exact: true }).click();
-  await expect(page.getByText("$3,745.42", { exact: true })).toBeVisible();
-  await expect(page.getByText("$7,555", { exact: true })).toBeVisible();
+  await expect(
+    page.getByText("$3,745.42", { exact: true }).first(),
+  ).toBeVisible();
+  await expect(page.getByText("$7,555", { exact: true }).first()).toBeVisible();
+});
+
+test("seven-person sharing survives saving and supports validated custom rent amounts", async ({
+  page,
+}) => {
+  const source = installmentLease
+    .replaceAll("3,200", "3,000")
+    .replaceAll("3,690", "3,490");
+  await page.goto("/analyze/paste");
+  await page.getByLabel("Lease or listing text", { exact: true }).fill(source);
+  await page.getByRole("button", { name: "Review details" }).click();
+  await page
+    .getByLabel("People splitting the costs", { exact: true })
+    .fill("7");
+  const table = page.getByRole("region", {
+    name: "Household and personal costs",
+  });
+  const installment = table.getByRole("row").filter({
+    has: page.getByRole("rowheader", {
+      name: "Regular installment",
+      exact: true,
+    }),
+  });
+  await expect(installment.getByRole("cell").nth(1)).toHaveText("$498.57");
+  await expect(page.getByLabel("Monthly base rent")).toHaveValue("$3,000");
+  await page.getByRole("button", { name: "Confirm & analyze" }).click();
+  await page.getByRole("button", { name: "See the overview" }).click();
+  await expect(installment.getByRole("cell").nth(1)).toHaveText("$498.57");
+  await page
+    .getByRole("button", { name: "Save on this device", exact: true })
+    .click();
+  await page.goto("/saved");
+  await page.getByRole("button", { name: "Open report", exact: true }).click();
+  await expect(installment.getByRole("cell").nth(1)).toHaveText("$498.57");
+  await page
+    .getByRole("button", { name: "Set or change your split", exact: true })
+    .click();
+  await page
+    .getByLabel("People splitting the costs", { exact: true })
+    .fill("2");
+  await page
+    .getByLabel("How is base rent split?", { exact: true })
+    .selectOption("custom");
+  await page.getByLabel("Person 1 base rent ($)", { exact: true }).fill("1000");
+  await page.getByLabel("Person 2 base rent ($)", { exact: true }).fill("1000");
+  await page.getByRole("button", { name: "Apply split", exact: true }).click();
+  await expect(
+    page
+      .getByText(
+        "Custom rent amounts must add up to the household base rent.",
+        { exact: true },
+      )
+      .last(),
+  ).toBeVisible();
+  await page.getByLabel("Person 2 base rent ($)", { exact: true }).fill("2000");
+  await page
+    .getByLabel("Which person are you?", { exact: true })
+    .selectOption("1");
+  await page.getByRole("button", { name: "Apply split", exact: true }).click();
+  await expect(installment.getByRole("cell").nth(1)).toHaveText("$2,245");
+  await expect(
+    table
+      .getByRole("row")
+      .filter({
+        has: page.getByRole("rowheader", { name: "Base rent", exact: true }),
+      })
+      .getByRole("cell")
+      .first(),
+  ).toHaveText("$3,000");
+  await page
+    .getByRole("button", { name: "Save on this device", exact: true })
+    .click();
+  await page.reload();
+  await expect(installment.getByRole("cell").nth(1)).toHaveText("$2,245");
+  await page.goto("/report");
+  const downloaded = page.waitForEvent("download");
+  await page
+    .getByRole("button", { name: "Download report", exact: true })
+    .click();
+  expect(await readFile((await (await downloaded).path())!, "utf8")).toContain(
+    "Regular installment: household $3,490; your share $2,245",
+  );
+});
+
+test("per-person budget finds a whole-unit listing and carries group size into review", async ({
+  page,
+}) => {
+  await page.route("**/api/listings", (route) =>
+    route.fulfill({
+      json: {
+        listings: [
+          {
+            id: "group-place",
+            address: "123 Group St, Columbus, OH",
+            rent: 349000,
+            bedrooms: 4,
+            bathrooms: 2,
+            distanceMiles: 1,
+            description: "",
+            source: "Test provider",
+          },
+        ],
+      },
+    }),
+  );
+  await page.goto("/preferences");
+  await page
+    .getByLabel("This budget is for", { exact: true })
+    .selectOption("person");
+  await page
+    .getByLabel("People sharing the listing", { exact: true })
+    .fill("7");
+  await page
+    .getByLabel("Maximum monthly rent ($)", { exact: true })
+    .fill("600");
+  await page
+    .getByRole("button", { name: "Save preferences", exact: true })
+    .click();
+  await expect(page.getByRole("status")).toContainText("Saved on this device");
+  await page.reload();
+  await expect(
+    page.getByLabel("This budget is for", { exact: true }),
+  ).toHaveValue("person");
+  await expect(
+    page.getByLabel("People sharing the listing", { exact: true }),
+  ).toHaveValue("7");
+  await page.getByRole("link", { name: "See matching listings" }).click();
+  await expect(
+    page.getByText(/Estimated personal advertised rent:.*498.57/),
+  ).toBeVisible();
+  await page
+    .getByRole("button", { name: "Analyze this listing", exact: true })
+    .click();
+  await expect(page.getByLabel("Monthly base rent")).toHaveValue("$3,490");
+  await expect(
+    page.getByLabel("People splitting the costs", { exact: true }),
+  ).toHaveValue("7");
 });

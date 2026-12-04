@@ -12,7 +12,14 @@ import { Input } from "@/components/ui/input";
 import { Field, FieldError, FieldLabel } from "@/components/ui/field";
 import { leaseSummary } from "@/domain/leaseSummary";
 import { money } from "@/app/format";
-import type { AnalysisInput } from "@/domain/types";
+import { computeCost } from "@/domain/cost";
+import {
+  SharingEditor,
+  SharingSummary,
+  sharingDraft,
+  parseSharingDraft,
+} from "@/app/product/CostSharing";
+import type { AnalysisInput, ExtractedTerms } from "@/domain/types";
 import { browserDraftStore, loadDraft, saveDraft } from "./draft";
 import { reviewFields, type ReviewFields } from "./reviewFields";
 
@@ -41,6 +48,26 @@ export function ReviewPanel() {
   const [fields, setFields] = useState<ReviewFields>(EMPTY);
   const [error, setError] = useState<string | null>(null);
   const [ready, setReady] = useState(false);
+  const [split, setSplit] = useState(() => sharingDraft());
+  const [terms, setTerms] = useState<ExtractedTerms | null>(null);
+  const amount = (value: string) => {
+    const n = Number(value.replace(/[$,]/g, ""));
+    return value.trim() && Number.isFinite(n) && n >= 0
+      ? Math.round(n * 100)
+      : null;
+  };
+  const previewTerms = terms
+    ? {
+        ...terms,
+        monthlyRent: amount(fields.rent),
+        securityDeposit: amount(fields.deposit),
+        leaseTermMonths: Number(fields.term.replace(" months", "")) || null,
+      }
+    : null;
+  let previewSplit;
+  try {
+    previewSplit = parseSharingDraft(split, previewTerms?.monthlyRent ?? null);
+  } catch {}
   const summary = text ? leaseSummary(text) : null;
 
   useEffect(() => {
@@ -57,6 +84,8 @@ export function ReviewPanel() {
             /* Extraction still provides the review fields. */
           }
           setReady(true);
+          setTerms(terms);
+          setSplit(sharingDraft(current?.sharing));
           setFields(
             reviewFields({
               ...terms,
@@ -117,6 +146,15 @@ export function ReviewPanel() {
       input[key] = key === "leaseTermMonths" ? value : Math.round(value * 100);
     }
     try {
+      input.sharing = parseSharingDraft(
+        split,
+        input.monthlyRent ?? previewTerms?.monthlyRent ?? null,
+      );
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Check the cost split.");
+      return;
+    }
+    try {
       saveDraft(browserDraftStore(), input);
       router.push("/analysis");
     } catch {
@@ -141,11 +179,7 @@ export function ReviewPanel() {
   }
 
   return (
-    <form
-      key={`${fields.address}|${fields.rent}|${fields.landlord}`}
-      action={confirm}
-      className="flex flex-col gap-5"
-    >
+    <form action={confirm} className="flex flex-col gap-5">
       {!ready && <p role="status">Reading the lease fields…</p>}
       {ready && (
         <section
@@ -185,12 +219,18 @@ export function ReviewPanel() {
         className="grid gap-4 lg:grid-cols-[minmax(0,1.6fr)_minmax(16rem,1fr)]"
       >
         <div className="flex flex-col gap-4 rounded-xl border border-border bg-white p-6">
+          <p className="text-sm font-semibold">
+            Lease amounts below are for the entire household.
+          </p>
           <Field>
             <FieldLabel htmlFor="address">Property address</FieldLabel>
             <Input
               id="address"
               name="address"
-              defaultValue={fields.address}
+              value={fields.address}
+              onChange={(e) =>
+                setFields({ ...fields, address: e.target.value })
+              }
               placeholder="Not found — enter if known"
               className="h-11 bg-white"
             />
@@ -201,7 +241,10 @@ export function ReviewPanel() {
               <Input
                 id="bedrooms"
                 name="bedrooms"
-                defaultValue={fields.bedrooms}
+                value={fields.bedrooms}
+                onChange={(e) =>
+                  setFields({ ...fields, bedrooms: e.target.value })
+                }
                 placeholder="Not found — enter if known"
                 className="h-11 bg-white"
               />
@@ -211,7 +254,8 @@ export function ReviewPanel() {
               <Input
                 id="term"
                 name="term"
-                defaultValue={fields.term.replace(" months", "")}
+                value={fields.term.replace(" months", "")}
+                onChange={(e) => setFields({ ...fields, term: e.target.value })}
                 placeholder="Not found — enter if known"
                 className="h-11 bg-white"
               />
@@ -226,7 +270,10 @@ export function ReviewPanel() {
             <Input
               id="landlordName"
               name="landlordName"
-              defaultValue={fields.landlord}
+              value={fields.landlord}
+              onChange={(e) =>
+                setFields({ ...fields, landlord: e.target.value })
+              }
               placeholder="Not found — enter if known"
               className="h-11 bg-white"
             />
@@ -237,7 +284,8 @@ export function ReviewPanel() {
               <Input
                 id="rent"
                 name="rent"
-                defaultValue={fields.rent === "—" ? "" : fields.rent}
+                value={fields.rent === "—" ? "" : fields.rent}
+                onChange={(e) => setFields({ ...fields, rent: e.target.value })}
                 placeholder="Not found — enter if known"
                 className="h-11 bg-white"
               />
@@ -247,7 +295,10 @@ export function ReviewPanel() {
               <Input
                 id="deposit"
                 name="deposit"
-                defaultValue={fields.deposit === "—" ? "" : fields.deposit}
+                value={fields.deposit === "—" ? "" : fields.deposit}
+                onChange={(e) =>
+                  setFields({ ...fields, deposit: e.target.value })
+                }
                 placeholder="Not found — enter if known"
                 className="h-11 bg-white"
               />
@@ -270,6 +321,19 @@ export function ReviewPanel() {
           </p>
         </aside>
       </fieldset>
+      {ready && (
+        <SharingEditor
+          draft={split}
+          onChange={setSplit}
+          rent={previewTerms?.monthlyRent ?? null}
+        />
+      )}
+      {previewTerms && previewSplit && (
+        <SharingSummary
+          source={{ terms: previewTerms, cost: computeCost(previewTerms) }}
+          settings={previewSplit}
+        />
+      )}
       <details className="rounded-xl border bg-white p-4">
         <summary>Review extracted lease text</summary>
         <pre className="mt-3 whitespace-pre-wrap text-sm">{text}</pre>

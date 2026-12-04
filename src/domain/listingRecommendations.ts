@@ -11,7 +11,9 @@ export function recommendListings(listings: Listing[], p: Preferences) {
   return listings
     .filter(
       (l) =>
-        l.rent <= Math.round(p.budget * 100) &&
+        l.rent <=
+          Math.round(p.budget * 100) *
+            (p.budgetBasis === "person" ? p.householdSize : 1) &&
         (p.bedrooms === null || l.bedrooms === p.bedrooms) &&
         l.distanceMiles !== null &&
         l.distanceMiles <= p.distanceMiles &&
