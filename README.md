@@ -1,3 +1,5 @@
+> Product implementation and deployment instructions: [docs/product-setup.md](docs/product-setup.md).
+
 # LeaseLens (CSE 5914 Team FIFA)
 
 Paste a lease or an apartment listing, get the true monthly cost, every fee, a comparison to nearby Columbus units, an ownership check against county records, and flags for anything Ohio law says should not be in there.

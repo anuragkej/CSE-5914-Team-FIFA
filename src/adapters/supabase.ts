@@ -5,7 +5,6 @@ import { NextResponse, type NextRequest } from "next/server";
 import { createAuth, type Auth, type AuthClient } from "@/domain/auth";
 import {
   isAnalysis,
-  memoryAnalysisStore,
   persistedAnalysis,
   type AnalysisStorage,
   type AnalysisStore,
@@ -31,7 +30,8 @@ async function requestCookieMethods(): Promise<CookieMethodsServer> {
     getAll: () => jar.getAll(),
     setAll(toSet) {
       try {
-        for (const { name, value, options } of toSet) jar.set(name, value, options);
+        for (const { name, value, options } of toSet)
+          jar.set(name, value, options);
       } catch {
         // Server Components cannot write cookies. refreshSession already rotated them.
       }
@@ -39,7 +39,9 @@ async function requestCookieMethods(): Promise<CookieMethodsServer> {
   };
 }
 
-export async function refreshSession(request: NextRequest): Promise<NextResponse> {
+export async function refreshSession(
+  request: NextRequest,
+): Promise<NextResponse> {
   if (env().kind === "missing") return NextResponse.next({ request });
 
   let response = NextResponse.next({ request });
@@ -49,9 +51,11 @@ export async function refreshSession(request: NextRequest): Promise<NextResponse
       setAll(toSet, headers) {
         for (const { name, value } of toSet) request.cookies.set(name, value);
         response = NextResponse.next({ request });
-        for (const { name, value, options } of toSet) response.cookies.set(name, value, options);
+        for (const { name, value, options } of toSet)
+          response.cookies.set(name, value, options);
         // Supabase sends Cache-Control on the first write so a CDN cannot store the Set-Cookie response.
-        for (const [key, value] of Object.entries(headers)) response.headers.set(key, value);
+        for (const [key, value] of Object.entries(headers))
+          response.headers.set(key, value);
       },
     }),
   );
@@ -66,7 +70,10 @@ function env(): SupabaseEnv {
   });
 }
 
-function parseSupabaseEnv(raw: { url: string | undefined; anonKey: string | undefined }): SupabaseEnv {
+function parseSupabaseEnv(raw: {
+  url: string | undefined;
+  anonKey: string | undefined;
+}): SupabaseEnv {
   const url = raw.url?.trim() ?? "";
   const anonKey = raw.anonKey?.trim() ?? "";
   const names: string[] = [];
@@ -90,14 +97,24 @@ function anonKeyToken(value: string): boolean {
   return value.length > 0 && !/\s/.test(value);
 }
 
-function fetchWithTimeout(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
+function fetchWithTimeout(
+  input: RequestInfo | URL,
+  init?: RequestInit,
+): Promise<Response> {
   const timeout = AbortSignal.timeout(AUTH_TIMEOUT_MS);
-  return fetch(input, { ...init, signal: init?.signal ? AbortSignal.any([init.signal, timeout]) : timeout });
+  return fetch(input, {
+    ...init,
+    signal: init?.signal ? AbortSignal.any([init.signal, timeout]) : timeout,
+  });
 }
 
 const notConfigured = {
   data: { user: null, session: null },
-  error: { name: "AuthConfigError", message: "Supabase env is not set", code: "not_configured" },
+  error: {
+    name: "AuthConfigError",
+    message: "Supabase env is not set",
+    code: "not_configured",
+  },
 };
 
 const offlineClient: AuthClient = {
@@ -134,49 +151,45 @@ interface SavedAnalysisRow {
 interface SavedAnalysisTable {
   insert(values: { user_id: string; analysis: Analysis }): {
     select(columns: "id, created_at, analysis"): {
-      single(): Promise<{ data: SavedAnalysisRow | null; error: { message: string } | null }>;
+      single(): Promise<{
+        data: SavedAnalysisRow | null;
+        error: { message: string } | null;
+      }>;
     };
   };
   select(columns: "id, created_at, analysis"): {
-    eq(column: "user_id", value: string): {
+    eq(
+      column: "user_id",
+      value: string,
+    ): {
       order(
         column: "created_at",
         options: { ascending: boolean },
-      ): Promise<{ data: SavedAnalysisRow[] | null; error: { message: string } | null }>;
+      ): Promise<{
+        data: SavedAnalysisRow[] | null;
+        error: { message: string } | null;
+      }>;
     };
   };
 }
-
-const processMemory = memoryAnalysisStore();
 
 export async function saveSignedInAnalysis(
   userId: string,
   analysis: Analysis,
 ): Promise<{ record: SavedAnalysisRecord; storage: AnalysisStorage }> {
-  const snapshot = persistedAnalysis(analysis);
   const remote = await remoteStore();
-  if (remote) {
-    try {
-      return { record: await remote.save(userId, snapshot), storage: "supabase" };
-    } catch {
-      // The table may be missing, or the request failed. The UI still has a place to keep the row.
-    }
-  }
-  return { record: await processMemory.save(userId, snapshot), storage: "memory" };
+  if (!remote) throw new Error("Account storage is not configured.");
+  return {
+    record: await remote.save(userId, persistedAnalysis(analysis)),
+    storage: "supabase",
+  };
 }
-
 export async function listSignedInAnalyses(
   userId: string,
 ): Promise<{ records: SavedAnalysisRecord[]; storage: AnalysisStorage }> {
   const remote = await remoteStore();
-  if (remote) {
-    try {
-      return { records: await remote.list(userId), storage: "supabase" };
-    } catch {
-      // Same fallback as save. A student still sees rows kept in this process.
-    }
-  }
-  return { records: await processMemory.list(userId), storage: "memory" };
+  if (!remote) throw new Error("Account storage is not configured.");
+  return { records: await remote.list(userId), storage: "supabase" };
 }
 
 async function remoteStore(): Promise<AnalysisStore | null> {
@@ -198,7 +211,9 @@ async function remoteStore(): Promise<AnalysisStore | null> {
   }
 }
 
-function supabaseAnalysisStore(client: { from(name: "saved_analyses"): SavedAnalysisTable }): AnalysisStore {
+function supabaseAnalysisStore(client: {
+  from(name: "saved_analyses"): SavedAnalysisTable;
+}): AnalysisStore {
   const table = client.from("saved_analyses");
   return {
     async save(userId, analysis) {
@@ -208,8 +223,15 @@ function supabaseAnalysisStore(client: { from(name: "saved_analyses"): SavedAnal
         .select("id, created_at, analysis")
         .single();
       if (error || !data) throw new Error(error?.message ?? "save failed");
-      const stored = isAnalysis(data.analysis) ? persistedAnalysis(data.analysis) : snapshot;
-      return { id: data.id, userId, createdAt: data.created_at, analysis: stored };
+      const stored = isAnalysis(data.analysis)
+        ? persistedAnalysis(data.analysis)
+        : snapshot;
+      return {
+        id: data.id,
+        userId,
+        createdAt: data.created_at,
+        analysis: stored,
+      };
     },
     async list(userId) {
       const { data, error } = await table
@@ -219,7 +241,14 @@ function supabaseAnalysisStore(client: { from(name: "saved_analyses"): SavedAnal
       if (error || !data) throw new Error(error?.message ?? "list failed");
       return data.flatMap((row) => {
         if (!isAnalysis(row.analysis)) return [];
-        return [{ id: row.id, userId, createdAt: row.created_at, analysis: persistedAnalysis(row.analysis) }];
+        return [
+          {
+            id: row.id,
+            userId,
+            createdAt: row.created_at,
+            analysis: persistedAnalysis(row.analysis),
+          },
+        ];
       });
     },
   };

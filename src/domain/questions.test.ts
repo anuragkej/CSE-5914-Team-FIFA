@@ -47,7 +47,7 @@ describe("questionsFor via analyze", () => {
   it("gives a clean lease only the move-in and utilities questions", async () => {
     const result = await analyze({ text: doc("standard-lease") }, ports);
     expect(result.questions).toEqual([
-      "Can you confirm $3,050 is everything due at move-in, including first month's rent, the deposit, and one-time fees?",
+      "Can you confirm $3,145 is everything due at move-in, including first month's rent, the deposit, and one-time fees?",
       UTILITIES,
     ]);
   });
@@ -65,7 +65,7 @@ describe("questionsFor via analyze", () => {
       "What does the non-refundable cleaning deposit pay for, and can it be refunded or removed?",
       "Can the late fee be lowered, or the grace period made longer?",
       "What is the last day I can give notice so the lease does not renew, and does it have to be in writing?",
-      "Can you confirm $3,045 is everything due at move-in, including first month's rent, the deposit, and one-time fees?",
+      "Can you confirm $3,080 is everything due at move-in, including first month's rent, the deposit, and one-time fees?",
       UTILITIES,
     ]);
   });

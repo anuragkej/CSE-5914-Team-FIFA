@@ -1,3 +1,4 @@
+import { isAnalysis } from "@/domain/savedAnalyses";
 import type { Analysis } from "@/domain/types";
 
 const KEY = "leaselens-analysis";
@@ -17,8 +18,10 @@ export function loadAnalysis(store: AnalysisStore): Analysis | null {
   try {
     const parsed: unknown = JSON.parse(raw);
     if (!parsed || typeof parsed !== "object") return null;
+    if (!isAnalysis(parsed)) return null;
     const record = parsed as Partial<Analysis>;
-    if (!record.verdict || typeof record.verdict.headline !== "string") return null;
+    if (!record.verdict || typeof record.verdict.headline !== "string")
+      return null;
     if (!record.terms || !Array.isArray(record.flags)) return null;
     return record as Analysis;
   } catch {

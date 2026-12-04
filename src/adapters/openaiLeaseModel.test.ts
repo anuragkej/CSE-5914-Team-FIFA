@@ -11,7 +11,7 @@ vi.mock("@ai-sdk/openai", () => ({
   createOpenAI,
 }));
 
-import { CHAT_MAX_OUTPUT_TOKENS, CHAT_TEMPERATURE } from "@/domain/chatModel";
+import { CHAT_MAX_OUTPUT_TOKENS } from "@/domain/chatModel";
 import type { AnalysisBrief } from "@/domain/analysisBrief";
 import {
   chatModelSelection,
@@ -44,9 +44,16 @@ describe("openAiLeaseReplyModel", () => {
     vi.stubEnv("OPENAI_API_KEY", "test-key-not-real");
   });
 
-  it("calls generateObject with gpt-5-nano, temperature 0, and a 400 token cap", async () => {
+  it("calls generateObject with gpt-5-nano, no temperature override, and a reasoning token allowance", async () => {
     generateObject.mockResolvedValue({
-      object: { kind: "answer", topic: "fees", answer: "Rent is $1,450.", citations: ["rent"] },
+      object: {
+        reply: {
+          kind: "answer",
+          topic: "fees",
+          answer: "Rent is $1,450.",
+          citations: ["rent"],
+        },
+      },
     });
 
     const result = await openAiLeaseReplyModel().complete({
@@ -69,31 +76,46 @@ describe("openAiLeaseReplyModel", () => {
       prompt: string;
       system: string;
     };
-    expect(call.temperature).toBe(CHAT_TEMPERATURE);
+    expect(call.temperature).toBeUndefined();
     expect(call.maxOutputTokens).toBe(CHAT_MAX_OUTPUT_TOKENS);
     expect(call.model.modelId).toBe("gpt-5-nano");
     expect(call.prompt).toContain("145000");
     expect(call.prompt).not.toContain("RAW_LEASE");
     expect(call.system).not.toContain("RAW_LEASE");
-    expect(chatModelSelection()).toEqual({ id: "gpt-5-nano", fallbackNote: null });
+    expect(chatModelSelection()).toEqual({
+      id: "gpt-5-nano",
+      fallbackNote: null,
+    });
   });
 
-  it("switches to gpt-6-luna when the API rejects gpt-5-nano", async () => {
+  it("switches to gpt-4o-mini when the API rejects gpt-5-nano", async () => {
     generateObject
       .mockRejectedValueOnce(new Error("The model gpt-5-nano does not exist"))
-      .mockResolvedValueOnce({ object: { kind: "refusal", reason: "off_topic" } });
+      .mockResolvedValueOnce({
+        object: { reply: { kind: "refusal", reason: "off_topic" } },
+      });
 
-    const result = await openAiLeaseReplyModel().complete({ question: "hello", brief });
+    const result = await openAiLeaseReplyModel().complete({
+      question: "hello",
+      brief,
+    });
 
     expect(result).toEqual({ kind: "refusal", reason: "off_topic" });
-    const ids = generateObject.mock.calls.map((call) => (call[0] as { model: { modelId: string } }).model.modelId);
-    expect(ids).toEqual(["gpt-5-nano", "gpt-6-luna"]);
-    expect(chatModelSelection()).toEqual({ id: "gpt-6-luna", fallbackNote: "API rejected gpt-5-nano" });
+    const ids = generateObject.mock.calls.map(
+      (call) => (call[0] as { model: { modelId: string } }).model.modelId,
+    );
+    expect(ids).toEqual(["gpt-5-nano", "gpt-4o-mini"]);
+    expect(chatModelSelection()).toEqual({
+      id: "gpt-4o-mini",
+      fallbackNote: "API rejected gpt-5-nano",
+    });
   });
 
   it("does not switch models for an error that is not a model rejection", async () => {
     generateObject.mockRejectedValueOnce(new Error("network down"));
-    await expect(openAiLeaseReplyModel().complete({ question: "hello", brief })).rejects.toThrow("network down");
+    await expect(
+      openAiLeaseReplyModel().complete({ question: "hello", brief }),
+    ).rejects.toThrow("network down");
     expect(chatModelSelection().id).toBe("gpt-5-nano");
     expect(generateObject).toHaveBeenCalledOnce();
   });

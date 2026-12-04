@@ -10,7 +10,11 @@ import { RecommendationList } from "@/app/RecommendationList";
 import { SaveAnalysisButton } from "@/app/SaveAnalysisButton";
 import { listAnalysesAction } from "@/app/savedAnalysisActions";
 import type { RankableAnalysis } from "@/domain/rank";
-import { browserAnalysisStore, dangerFlags, loadAnalysis } from "./analysisStore";
+import { PersonalCosts } from "@/app/product/CostSharing";
+import { saveAnalysis, browserAnalysisStore } from "./analysisStore";
+import { dangerFlags } from "./analysisStore";
+import { resolveAnalysis } from "@/app/product/resolveAnalysis";
+import { localReports } from "@/app/product/library";
 
 const LINKS = [
   ["/analysis/overview", "Overview"],
@@ -27,15 +31,21 @@ export function AnalysisView({
 }: {
   title: string;
   kicker: string;
-  children: (analysis: Analysis) => ReactNode;
+  children: (analysis: Analysis, onChange: (a: Analysis) => void) => ReactNode;
 }) {
-  const [analysis, setAnalysis] = useState<Analysis | null | undefined>(undefined);
+  const [analysis, setAnalysis] = useState<Analysis | null | undefined>(
+    undefined,
+  );
 
   useEffect(() => {
     let cancel = false;
-    void Promise.resolve().then(() => {
-      if (!cancel) setAnalysis(loadAnalysis(browserAnalysisStore()));
-    });
+    void resolveAnalysis()
+      .then((value) => {
+        if (!cancel) setAnalysis(value);
+      })
+      .catch(() => {
+        if (!cancel) setAnalysis(null);
+      });
     return () => {
       cancel = true;
     };
@@ -47,12 +57,18 @@ export function AnalysisView({
       <h1 className="font-heading text-4xl leading-tight">{title}</h1>
       <nav aria-label="Analysis" className="flex flex-wrap gap-2">
         {LINKS.map(([href, label]) => (
-          <Link key={href} href={href} className="rounded-md px-3 py-1 text-sm text-primary">
+          <Link
+            key={href}
+            href={href}
+            className="rounded-md px-3 py-1 text-sm text-primary"
+          >
             {label}
           </Link>
         ))}
       </nav>
-      {analysis === undefined && <p className="text-muted-foreground">Opening the analysis…</p>}
+      {analysis === undefined && (
+        <p className="text-muted-foreground">Opening the analysis…</p>
+      )}
       {analysis === null && (
         <p className="text-muted-foreground">
           No analysis is saved in this browser yet.{" "}
@@ -62,29 +78,76 @@ export function AnalysisView({
           .
         </p>
       )}
-      {analysis && children(analysis)}
+      {analysis &&
+        children(analysis, (next) => {
+          saveAnalysis(browserAnalysisStore(), next);
+          setAnalysis(next);
+        })}
     </div>
   );
 }
 
-export function OverviewBody({ analysis }: { analysis: Analysis }) {
+export function OverviewBody({
+  analysis,
+  onChange,
+}: {
+  analysis: Analysis;
+  onChange?: (a: Analysis) => void;
+}) {
   const cost = analysis.cost;
   return (
     <div className="flex flex-col gap-4">
       <section className="rounded-xl border border-border bg-white p-6">
-        <p className="font-mono text-xs text-primary">{analysis.verdict.tone.toUpperCase()}</p>
+        <p className="font-mono text-xs text-primary">
+          {analysis.verdict.tone.toUpperCase()}
+        </p>
         <h2 className="font-heading text-3xl">{analysis.verdict.headline}</h2>
         <p className="mt-2 text-muted-foreground">{analysis.verdict.summary}</p>
       </section>
       <div className="grid gap-4 md:grid-cols-3">
-        <Fact label="TRUE MONTHLY COST" value={cost ? money(cost.trueMonthlyCost) : "—"} note={`Advertised rent ${money(analysis.terms.monthlyRent)}`} href="/analysis/cost" />
-        <Fact label="COLUMBUS MARKET" value={analysis.market.verdict.replaceAll("_", " ")} note="Sample comps and HUD FY2026 FMR" href="/analysis/market" />
-        <Fact label="OWNER ON RECORD" value={analysis.ownership.status.replaceAll("_", " ")} note={analysis.ownership.detail} href="/analysis/ownership" />
+        <Fact
+          label="HOUSEHOLD MONTHLY COST"
+          value={cost ? money(cost.trueMonthlyCost) : "—"}
+          note={`Advertised rent ${money(analysis.terms.monthlyRent)}`}
+          href="/analysis/cost"
+        />
+        <Fact
+          label="COLUMBUS MARKET"
+          value={analysis.market.verdict.replaceAll("_", " ")}
+          note="Available rental comparisons and HUD FY2026 baseline"
+          href="/analysis/market"
+        />
+        <Fact
+          label="OWNER ON RECORD"
+          value={
+            analysis.ownership.status === "owner_unavailable"
+              ? "Owner information unavailable"
+              : analysis.ownership.status.replaceAll("_", " ")
+          }
+          note={analysis.ownership.detail}
+          href="/analysis/ownership"
+        />
       </div>
       <Button nativeButton={false} render={<Link href="/analysis/scam" />}>
-        {dangerFlags(analysis).length === 0 ? "No scam warning in this text" : "Read the scam warning →"}
+        {dangerFlags(analysis).length === 0
+          ? "No scam warning in this text"
+          : "Read the scam warning →"}
       </Button>
+      <ul className="text-sm text-muted-foreground">
+        {analysis.flags
+          .filter((f) => f.code.startsWith("DATA_COVERAGE"))
+          .map((f) => (
+            <li key={f.code}>{f.detail}</li>
+          ))}
+      </ul>
+      <PersonalCosts analysis={analysis} onApply={onChange} />
       <SaveAnalysisButton analysis={analysis} />
+      <Link href="/checklist" className="text-primary">
+        Questions and decision checklist →
+      </Link>
+      <Link href="/report" className="text-primary">
+        Download this report →
+      </Link>
       <SavedRecommendation analysis={analysis} />
       <LeaseChat analysis={analysis} />
     </div>
@@ -92,21 +155,43 @@ export function OverviewBody({ analysis }: { analysis: Analysis }) {
 }
 
 function SavedRecommendation({ analysis }: { analysis: Analysis }) {
-  const [items, setItems] = useState<RankableAnalysis[]>([{ id: "current", analysis }]);
+  const [items, setItems] = useState<RankableAnalysis[]>([
+    { id: "current", analysis },
+  ]);
 
   useEffect(() => {
     let cancel = false;
     void listAnalysesAction().then((result) => {
-      if (cancel || result.kind !== "list") return;
-      const saved = result.records.map((record) => ({ id: record.id, analysis: record.analysis }));
-      setItems(uniqueAnalyses([{ id: "current", analysis }, ...saved]));
+      if (cancel) return;
+      const saved = (result.kind === "list" ? result.records : []).map(
+        (record) => ({ id: record.id, analysis: record.analysis }),
+      );
+      setItems(
+        uniqueAnalyses([
+          { id: "current", analysis },
+          ...saved,
+          ...localReports(),
+        ]),
+      );
     });
     return () => {
       cancel = true;
     };
   }, [analysis]);
 
-  return <RecommendationList items={items} />;
+  return (
+    <RecommendationList
+      items={items}
+      links={Object.fromEntries(
+        items.map((item) => [
+          item.id,
+          item.id === "current"
+            ? "/analysis/overview"
+            : `/analysis/overview?id=${item.id}&storage=${localReports().some((r) => r.id === item.id) ? "device" : "account"}`,
+        ]),
+      )}
+    />
+  );
 }
 
 function uniqueAnalyses(items: RankableAnalysis[]): RankableAnalysis[] {
@@ -119,9 +204,22 @@ function uniqueAnalyses(items: RankableAnalysis[]): RankableAnalysis[] {
   });
 }
 
-function Fact({ label, value, note, href }: { label: string; value: string; note: string; href: string }) {
+function Fact({
+  label,
+  value,
+  note,
+  href,
+}: {
+  label: string;
+  value: string;
+  note: string;
+  href: string;
+}) {
   return (
-    <Link href={href} className="flex flex-col gap-2 rounded-xl border border-border bg-white p-6">
+    <Link
+      href={href}
+      className="flex flex-col gap-2 rounded-xl border border-border bg-white p-6"
+    >
       <p className="font-mono text-xs text-muted-foreground">{label}</p>
       <p className="font-heading text-3xl capitalize">{value}</p>
       <p className="text-sm text-muted-foreground">{note}</p>
@@ -129,23 +227,45 @@ function Fact({ label, value, note, href }: { label: string; value: string; note
   );
 }
 
-export function CostBody({ analysis }: { analysis: Analysis }) {
+export function CostBody({
+  analysis,
+  onChange,
+}: {
+  analysis: Analysis;
+  onChange?: (a: Analysis) => void;
+}) {
   const cost = analysis.cost;
-  if (!cost) return <p>No monthly rent was found, so the true cost was not calculated.</p>;
+  if (!cost)
+    return (
+      <p>No monthly rent was found, so the true cost was not calculated.</p>
+    );
   return (
     <div className="flex flex-col gap-4">
+      <p className="text-sm text-muted-foreground">Entire household</p>
       <p className="font-heading text-5xl">{money(cost.trueMonthlyCost)}</p>
-      <p className="text-muted-foreground">Estimated true monthly cost from the fees in the text. Deposits stay in move-in cash.</p>
+      <PersonalCosts analysis={analysis} onApply={onChange} />
+      <SaveAnalysisButton analysis={analysis} />
+      <p className="text-muted-foreground">
+        Estimated true monthly cost from the fees in the text. Deposits stay in
+        move-in cash.
+      </p>
       <dl className="grid max-w-lg grid-cols-2 gap-2 rounded-xl border border-border bg-white p-6">
         <Row label="Advertised rent" value={money(cost.rent)} />
         <Row label="Recurring fees" value={money(cost.recurringFees)} />
-        <Row label="One-time fees, per month" value={money(cost.amortizedOneTimeFees)} />
+        <Row
+          label="One-time fees, per month"
+          value={money(cost.amortizedOneTimeFees)}
+        />
         <Row label="Move-in cash" value={money(cost.moveInCash)} />
       </dl>
       <ul className="flex flex-col gap-2">
         {analysis.terms.fees.map((fee) => (
-          <li key={`${fee.label}-${fee.amount}`} className="rounded-lg border border-border bg-white px-4 py-3">
-            <span className="font-semibold">{fee.label}</span> · {money(fee.amount)} · {fee.cadence}
+          <li
+            key={`${fee.label}-${fee.amount}`}
+            className="rounded-lg border border-border bg-white px-4 py-3"
+          >
+            <span className="font-semibold">{fee.label}</span> ·{" "}
+            {money(fee.amount)} · {fee.cadence}
             {fee.refundable ? " · refundable" : ""}
           </li>
         ))}
@@ -159,29 +279,44 @@ export function MarketBody({ analysis }: { analysis: Analysis }) {
   return (
     <div className="flex flex-col gap-4">
       <p className="text-muted-foreground">
-        These comps and the fair-market rent are sample lookups, not a live RentCast or HUD call.{" "}
-        {market.comps[0] ? `Source on the comps: ${market.comps[0].source}.` : "No comps were returned."}
+        Rental comparisons show their data source. HUD FY2026 is a published
+        baseline, and may differ from current asking rents.{" "}
+        {market.comps[0]
+          ? `Source on the comps: ${market.comps[0].source}.`
+          : "No comps were returned."}
       </p>
       <div className="grid gap-4 md:grid-cols-3">
         <article className="rounded-xl border border-border bg-white p-6">
           <p className="font-mono text-xs text-muted-foreground">VERDICT</p>
-          <p className="font-heading text-3xl capitalize">{market.verdict.replaceAll("_", " ")}</p>
+          <p className="font-heading text-3xl capitalize">
+            {market.verdict.replaceAll("_", " ")}
+          </p>
         </article>
         <article className="rounded-xl border border-border bg-white p-6">
           <p className="font-mono text-xs text-muted-foreground">COMP MEDIAN</p>
           <p className="font-heading text-3xl">{money(market.compMedian)}</p>
-          <p className="text-sm text-muted-foreground">{signedPercent(market.compDeltaPct)} vs advertised rent</p>
+          <p className="text-sm text-muted-foreground">
+            {signedPercent(market.compDeltaPct)} vs advertised rent
+          </p>
         </article>
         <article className="rounded-xl border border-border bg-white p-6">
-          <p className="font-mono text-xs text-muted-foreground">FAIR MARKET RENT</p>
+          <p className="font-mono text-xs text-muted-foreground">
+            FAIR MARKET RENT
+          </p>
           <p className="font-heading text-3xl">{money(market.fmr)}</p>
-          <p className="text-sm text-muted-foreground">{signedPercent(market.fmrDeltaPct)} vs advertised rent</p>
+          <p className="text-sm text-muted-foreground">
+            {signedPercent(market.fmrDeltaPct)} vs advertised rent
+          </p>
         </article>
       </div>
       <ul className="flex flex-col gap-2">
         {market.comps.map((comp) => (
-          <li key={comp.id} className="rounded-lg border border-border bg-white px-4 py-3">
-            {comp.address} · {comp.bedrooms} bed · {money(comp.rent)} · {comp.neighborhood}
+          <li
+            key={comp.id}
+            className="rounded-lg border border-border bg-white px-4 py-3"
+          >
+            {comp.address} · {comp.bedrooms} bed · {money(comp.rent)} ·{" "}
+            {comp.neighborhood}
           </li>
         ))}
       </ul>
@@ -194,28 +329,51 @@ export function OwnershipBody({ analysis }: { analysis: Analysis }) {
   return (
     <div className="flex flex-col gap-4">
       <section className="rounded-xl border border-border bg-white p-6">
-        <p className="font-mono text-xs text-primary">{analysis.ownership.status.replaceAll("_", " ")}</p>
+        <p className="font-mono text-xs text-primary">
+          {analysis.ownership.status === "owner_unavailable"
+            ? "Owner information unavailable"
+            : analysis.ownership.status.replaceAll("_", " ")}
+        </p>
         <p className="mt-2">{analysis.ownership.detail}</p>
         <p className="mt-2 text-sm text-muted-foreground">
-          Claimed landlord: {analysis.ownership.claimedLandlord ?? "—"}. County records here are a sample shaped like the Franklin County Auditor export
-          {record?.source ? ` (${record.source})` : ""}.
+          Claimed landlord:{" "}
+          {analysis.ownership.claimedLandlord ?? "Not provided"}
         </p>
+        {record?.source?.trim() && (
+          <p className="mt-2 text-sm text-muted-foreground">
+            Ownership source: {record.source}
+          </p>
+        )}
       </section>
       {record && (
         <dl className="grid max-w-lg grid-cols-2 gap-2 rounded-xl border border-border bg-white p-6">
-          <Row label="Owner on record" value={record.ownerName} />
+          <Row
+            label="Owner on record"
+            value={
+              record.ownerName?.trim() || "Not supplied by the data source"
+            }
+          />
           <Row label="Parcel" value={record.parcelId} />
           <Row label="Site" value={record.siteAddress} />
         </dl>
       )}
       <ul className="flex flex-col gap-2">
         {analysis.terms.clauses.map((clause) => (
-          <li key={clause.topic} className="rounded-lg border border-border bg-white px-4 py-3">
-            <span className="font-semibold">{clause.topic.replaceAll("_", " ")}</span>
+          <li
+            key={clause.topic}
+            className="rounded-lg border border-border bg-white px-4 py-3"
+          >
+            <span className="font-semibold">
+              {clause.topic.replaceAll("_", " ")}
+            </span>
             <p className="text-sm text-muted-foreground">{clause.excerpt}</p>
           </li>
         ))}
-        {analysis.terms.clauses.length === 0 && <li className="text-muted-foreground">No watched clauses were found in the text.</li>}
+        {analysis.terms.clauses.length === 0 && (
+          <li className="text-muted-foreground">
+            No watched clauses were found in the text.
+          </li>
+        )}
       </ul>
     </div>
   );
@@ -226,9 +384,14 @@ export function ScamBody({ analysis }: { analysis: Analysis }) {
   if (dangers.length === 0) {
     return (
       <section className="rounded-xl border border-border bg-success-tint p-6">
-        <h2 className="font-heading text-3xl text-success">No scam warning in this text</h2>
+        <h2 className="font-heading text-3xl text-success">
+          No scam warning in this text
+        </h2>
         <p className="mt-2 text-muted-foreground">
-          Nothing here asks for Zelle, Cash App, or another off-platform payment, and the landlord name is not flagged against the sample county record.
+          Nothing here asks for Zelle, Cash App, or another off-platform
+          payment, and no available ownership record generated a mismatch
+          warning. Verify ownership independently when owner information is
+          unavailable.
         </p>
       </section>
     );
@@ -237,7 +400,10 @@ export function ScamBody({ analysis }: { analysis: Analysis }) {
     <div className="flex flex-col gap-3">
       <h2 className="font-heading text-3xl">{analysis.verdict.headline}</h2>
       {dangers.map((flag) => (
-        <article key={flag.code} className="rounded-xl border border-border bg-white p-6">
+        <article
+          key={flag.code}
+          className="rounded-xl border border-border bg-white p-6"
+        >
           <p className="font-mono text-xs text-primary">{flag.code}</p>
           <h3 className="text-lg font-semibold">{flag.title}</h3>
           <p className="text-muted-foreground">{flag.detail}</p>
@@ -251,7 +417,9 @@ export function ScamBody({ analysis }: { analysis: Analysis }) {
 export function OverviewPageBody() {
   return (
     <AnalysisView title="Here is the read." kicker="ANALYSIS">
-      {(analysis) => <OverviewBody analysis={analysis} />}
+      {(analysis, onChange) => (
+        <OverviewBody analysis={analysis} onChange={onChange} />
+      )}
     </AnalysisView>
   );
 }
@@ -259,7 +427,9 @@ export function OverviewPageBody() {
 export function CostPageBody() {
   return (
     <AnalysisView title="What it actually costs." kicker="TRUE COST">
-      {(analysis) => <CostBody analysis={analysis} />}
+      {(analysis, onChange) => (
+        <CostBody analysis={analysis} onChange={onChange} />
+      )}
     </AnalysisView>
   );
 }
@@ -274,7 +444,10 @@ export function MarketPageBody() {
 
 export function OwnershipPageBody() {
   return (
-    <AnalysisView title="Who owns it, and which clauses showed up." kicker="OWNERSHIP">
+    <AnalysisView
+      title="Who owns it, and which clauses showed up."
+      kicker="OWNERSHIP"
+    >
       {(analysis) => <OwnershipBody analysis={analysis} />}
     </AnalysisView>
   );

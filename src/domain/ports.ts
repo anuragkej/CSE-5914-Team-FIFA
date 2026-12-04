@@ -28,6 +28,8 @@ export interface MarketDataProvider {
 /** County parcel records, used to check who actually owns the property. */
 export interface PropertyRecordsProvider {
   findByAddress(address: string): Promise<PropertyRecord | null>;
+  /** A failed/unconfigured lookup is distinct from a successful search with no result. */
+  unavailableReason?(): string | null;
 }
 
 export interface AnalysisPorts {

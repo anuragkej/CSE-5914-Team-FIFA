@@ -1,3 +1,4 @@
+import { validateSharing } from "./costSharing";
 import type {
   Analysis,
   Cadence,
@@ -43,6 +44,14 @@ export type ListAnalysesResult =
 /** Copy the analysis fields we keep. A pasted lease on the object is not one of them. */
 export function persistedAnalysis(analysis: Analysis): Analysis {
   return {
+    ...(analysis.sharing
+      ? {
+          sharing: validateSharing(
+            analysis.sharing,
+            analysis.terms.monthlyRent,
+          ),
+        }
+      : {}),
     terms: {
       address: analysis.terms.address,
       bedrooms: analysis.terms.bedrooms,
@@ -58,7 +67,10 @@ export function persistedAnalysis(analysis: Analysis): Analysis {
         refundable: fee.refundable,
         excerpt: fee.excerpt,
       })),
-      clauses: analysis.terms.clauses.map((clause) => ({ topic: clause.topic, excerpt: clause.excerpt })),
+      clauses: analysis.terms.clauses.map((clause) => ({
+        topic: clause.topic,
+        excerpt: clause.excerpt,
+      })),
       paymentMethods: [...analysis.terms.paymentMethods],
     },
     cost: analysis.cost
@@ -148,6 +160,7 @@ export function isAnalysis(value: unknown): value is Analysis {
   if (!record) return false;
   return (
     isTerms(record.terms) &&
+    validSharing(record.sharing, record.terms.monthlyRent) &&
     isCost(record.cost) &&
     isMarket(record.market) &&
     isOwnership(record.ownership) &&
@@ -280,7 +293,7 @@ function isPropertyRecord(value: unknown): boolean {
   return (
     isString(record.parcelId) &&
     isString(record.siteAddress) &&
-    isString(record.ownerName) &&
+    isNullableString(record.ownerName) &&
     isString(record.ownerMailingAddress) &&
     isString(record.lastTransferDate) &&
     isString(record.source)
@@ -307,7 +320,11 @@ function isFlag(value: unknown): value is Flag {
 function isVerdict(value: unknown): value is Verdict {
   const record = objectRecord(value);
   if (!record) return false;
-  return isVerdictTone(record.tone) && isString(record.headline) && isString(record.summary);
+  return (
+    isVerdictTone(record.tone) &&
+    isString(record.headline) &&
+    isString(record.summary)
+  );
 }
 
 function isCadence(value: unknown): value is Cadence {
@@ -368,6 +385,7 @@ function isOwnershipStatus(value: unknown): value is OwnershipStatus {
     case "match":
     case "mismatch":
     case "no_record":
+    case "owner_unavailable":
     case "not_checked":
       return true;
     default:
@@ -395,5 +413,15 @@ function isVerdictTone(value: unknown): value is VerdictTone {
       return true;
     default:
       return false;
+  }
+}
+
+function validSharing(value: unknown, rent: number | null): boolean {
+  if (value === undefined) return true;
+  try {
+    validateSharing(value, rent);
+    return true;
+  } catch {
+    return false;
   }
 }

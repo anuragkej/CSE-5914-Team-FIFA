@@ -2,7 +2,11 @@ import type { Cadence, Cents, CostBreakdown, ExtractedTerms } from "./types";
 
 const DEFAULT_TERM_MONTHS = 12;
 
-function monthlyEquivalent(amount: Cents, cadence: Cadence, termMonths: number): Cents {
+function monthlyEquivalent(
+  amount: Cents,
+  cadence: Cadence,
+  termMonths: number,
+): Cents {
   switch (cadence) {
     case "monthly":
       return amount;
@@ -31,12 +35,14 @@ export function computeCost(terms: ExtractedTerms): CostBreakdown | null {
   let recurringFees = 0;
   let amortizedOneTimeFees = 0;
   let oneTimeCash = 0;
+  let firstMonthFees = 0;
 
   for (const fee of terms.fees) {
     if (fee.category === "deposit" && fee.refundable) {
       oneTimeCash += fee.amount;
       continue;
     }
+    if (fee.cadence === "monthly") firstMonthFees += fee.amount;
     const monthly = monthlyEquivalent(fee.amount, fee.cadence, termMonths);
     if (fee.cadence === "one_time") {
       amortizedOneTimeFees += monthly;
@@ -47,7 +53,8 @@ export function computeCost(terms: ExtractedTerms): CostBreakdown | null {
   }
 
   const trueMonthlyCost = rent + recurringFees + amortizedOneTimeFees;
-  const moveInCash = rent + (terms.securityDeposit ?? 0) + oneTimeCash;
+  const moveInCash =
+    rent + firstMonthFees + (terms.securityDeposit ?? 0) + oneTimeCash;
 
   return {
     rent,
