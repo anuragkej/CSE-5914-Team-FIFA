@@ -1,8 +1,9 @@
 name: Product checks
 on:
   pull_request:
-  push:
-    branches: [feat/working-product-flows]
+concurrency:
+  group: product-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:
