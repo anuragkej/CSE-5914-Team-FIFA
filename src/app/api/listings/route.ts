@@ -1,4 +1,4 @@
-import { loadListings } from "@/adapters/supabaseThreads";
+import { loadListings } from "@/adapters/storedListings";
 import {
   rentalListings,
   rentalDataFailureMessage,
@@ -25,7 +25,6 @@ export async function GET() {
             description: l.description ?? "",
             sourceUrl: safeUrl(l.sourceUrl),
             source: "Property listing database",
-            communityId: l.listingId,
             fraudStatus: l.fraudStatus,
           })),
       );

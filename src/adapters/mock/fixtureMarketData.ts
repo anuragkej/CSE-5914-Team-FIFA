@@ -2,7 +2,7 @@ import type { ComparablesQuery, MarketDataProvider } from "@/domain/ports";
 import type { Comparable, FairMarketRent } from "@/domain/types";
 import listings from "./fixtures/columbus-listings.json";
 import fmr from "./fixtures/fmr-columbus-fy2026.json";
-import { streetKey } from "./streetKey";
+import { streetKey } from "@/domain/streetKey";
 
 const comparables = listings as Comparable[];
 

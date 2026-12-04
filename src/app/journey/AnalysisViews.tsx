@@ -8,6 +8,7 @@ import { money, signedPercent } from "@/app/format";
 import { LeaseChat } from "@/app/LeaseChat";
 import { RecommendationList } from "@/app/RecommendationList";
 import { SaveAnalysisButton } from "@/app/SaveAnalysisButton";
+import { TenantThreads, ThreadsTeaser } from "@/app/TenantThreads";
 import { listAnalysesAction } from "@/app/savedAnalysisActions";
 import type { RankableAnalysis } from "@/domain/rank";
 import { PersonalCosts } from "@/app/product/CostSharing";
@@ -22,6 +23,7 @@ const LINKS = [
   ["/analysis/market", "Market"],
   ["/analysis/ownership", "Ownership"],
   ["/analysis/scam", "Scam warning"],
+  ["/analysis/threads", "Tenant threads"],
 ] as const;
 
 export function AnalysisView({
@@ -128,6 +130,7 @@ export function OverviewBody({
           href="/analysis/ownership"
         />
       </div>
+      <ThreadsTeaser address={analysis.terms.address} />
       <Button nativeButton={false} render={<Link href="/analysis/scam" />}>
         {dangerFlags(analysis).length === 0
           ? "No scam warning in this text"
@@ -457,6 +460,14 @@ export function ScamPageBody() {
   return (
     <AnalysisView title="Would you send money first?" kicker="SCAM WARNING">
       {(analysis) => <ScamBody analysis={analysis} />}
+    </AnalysisView>
+  );
+}
+
+export function ThreadsPageBody() {
+  return (
+    <AnalysisView title="What tenants say about this building." kicker="TENANT THREADS">
+      {(analysis) => <TenantThreads address={analysis.terms.address} />}
     </AnalysisView>
   );
 }

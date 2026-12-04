@@ -14,6 +14,7 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import type { RankableAnalysis } from "@/domain/rank";
 import { analyzeAction, type AnalyzeState } from "./actions";
 import { LeaseChat } from "./LeaseChat";
+import { TenantThreads } from "./TenantThreads";
 import { RecommendationList } from "./RecommendationList";
 import { Report } from "./Report";
 import { SaveAnalysisButton } from "./SaveAnalysisButton";
@@ -117,6 +118,13 @@ export function AnalyzerForm({ samples }: { samples: SampleDocument[] }) {
           <SaveAnalysisButton analysis={current} />
           <RecommendationList items={compared} />
           <LeaseChat analysis={current} />
+          <section className="flex flex-col gap-4" aria-labelledby="tenant-threads-heading">
+            <h2 id="tenant-threads-heading" className="font-heading text-2xl">
+              What tenants say about this building
+            </h2>
+            {/* Keyed so running a different lease resets the panel to that lease's building. */}
+            <TenantThreads key={current.terms.address ?? "no-address"} address={current.terms.address} />
+          </section>
         </>
       )}
     </>

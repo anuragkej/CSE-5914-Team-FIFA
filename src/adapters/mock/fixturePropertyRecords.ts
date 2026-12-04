@@ -1,7 +1,7 @@
 import type { PropertyRecordsProvider } from "@/domain/ports";
 import type { PropertyRecord } from "@/domain/types";
 import parcels from "./fixtures/franklin-parcels.json";
-import { streetKey } from "./streetKey";
+import { streetKey } from "@/domain/streetKey";
 
 const records = parcels as PropertyRecord[];
 

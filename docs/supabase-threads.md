@@ -10,17 +10,25 @@ Dashboard settings the team needs (Authentication → URL Configuration):
 - Redirect URLs: `http://localhost:3000/**` and `https://<vercel-domain>/**` (confirmation and reset links use `/auth/callback`, which exchanges the code for a session).
 - Email confirmation is on by default; the built-in mailer is heavily rate limited, so add custom SMTP for real use or turn confirmation off for class demos.
 
-## Listing discussions
-`/listings` lists rows from `public.listings`; `/listings/<listing_id>` shows threads and replies
-(`src/adapters/supabaseThreads.ts`, `src/domain/threads.ts`). This uses the live schema as is, with no migration:
+## Tenant threads (per building)
+Threads live on the analysis pages (`/analysis/threads`, a teaser on Overview) and under the report on `/`.
+A thread belongs to a building, keyed by the analyzed address normalized with `listingRef`
+(`src/domain/threads.ts`), so every unit at one street address shares a conversation.
 
-| table | anon | authenticated |
+Schema: `supabase/migrations/20261202120000_building_threads.sql`. It adds `buildings`, `building_threads`
+and `building_replies`, and leaves the live project's existing `listings`, `threads` and `replies` tables alone.
+
+| object | anon | authenticated |
 | --- | --- | --- |
-| listings | select where `not is_demo` | same |
-| threads | select | select; insert `listing_id, text` (author_id defaults to `auth.uid()`); delete own |
-| replies | select | select; insert `thread_id, text`; delete own |
+| buildings | select | select; insert `address_key, display_address` |
+| building_threads / building_replies | none on the base table | select `id` only; insert own; delete own |
+| building_thread_feed / building_reply_feed (views) | select | select |
 
-Text is capped at 1000 characters by a check constraint. `listings` is empty today, so the page shows an empty state until rows are loaded (with `is_demo = false`, otherwise RLS hides them).
+Authors are anonymous: `author_id` is never readable outside the database. The feed views return a `mine`
+flag instead. A Postgres trigger limits each author to 10 threads and 30 replies per hour.
+
+Until the migration is applied, the panel shows "Could not load threads". With no Supabase env, or with
+`LEASELENS_DEV_AUTH=1`, threads are kept in server memory.
 
 ## Saved analyses and preferences
 

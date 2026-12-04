@@ -2,7 +2,7 @@
 export function streetKey(address: string): string {
   return address
     .toLowerCase()
-    .replace(/\b(apt|unit|#)\s*[\w-]+/g, "")
+    .replace(/(\b(apt|unit)|#)\s*[\w-]+/g, "")
     .replace(/[.,]/g, "")
     .replace(/\bstreet\b/g, "st")
     .replace(/\bavenue\b/g, "ave")

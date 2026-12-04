@@ -1,85 +1,178 @@
 import { describe, expect, it } from "vitest";
+import type { UserId } from "./auth";
 import {
-  authorLabel,
-  decodeListing,
-  decodeListings,
-  decodeThreads,
-  isUuid,
-  listingTitle,
-  parsePostText,
-  POST_TEXT_MAX,
+  BODY_MAX,
+  isRowId,
+  listingRef,
+  memoryThreadStore,
+  parseReplyBody,
+  parseThreadDraft,
+  THREADS_PER_LISTING,
+  TITLE_MAX,
+  type ListingRef,
 } from "./threads";
 
-const LISTING = "11111111-1111-4111-8111-111111111111";
-const ME = "22222222-2222-4222-8222-222222222222";
-const OTHER = "abcd3333-3333-4333-8333-333333333333";
+const alice = "student-a" as UserId;
+const bob = "student-b" as UserId;
+const summit = listingRef("2115 Summit St")!;
+const norwich = listingRef("77 E Norwich Ave")!;
 
-describe("parsePostText", () => {
-  it("trims and accepts text", () => {
-    expect(parsePostText("  Is the landlord responsive?  ")).toEqual({ ok: true, text: "Is the landlord responsive?" });
+function tickingClock(): () => Date {
+  let t = Date.parse("2026-11-18T12:00:00Z");
+  return () => new Date((t += 1000));
+}
+
+describe("listingRef", () => {
+  it("puts every unit in a building on one listing", () => {
+    const keys = [
+      "2115 Summit St",
+      "2115 Summit Street",
+      "2115 Summit St, Apt 2, Columbus, OH 43201",
+      "  2115   summit st #4B ",
+      "2115 Summit St, OH 43201",
+      "2115 Summit St 43201",
+    ].map((address) => listingRef(address)?.key);
+    expect(new Set(keys)).toEqual(new Set(["2115 summit st"]));
   });
-  it("rejects empty or non-string input", () => {
-    expect(parsePostText("   ")).toEqual({ ok: false, problem: "missing" });
-    expect(parsePostText(null)).toEqual({ ok: false, problem: "missing" });
+
+  it("keeps different buildings apart", () => {
+    expect(summit.key).not.toBe(norwich.key);
+    expect(listingRef("2117 Summit St")?.key).not.toBe(summit.key);
   });
-  it("enforces the database length limit", () => {
-    expect(parsePostText("a".repeat(POST_TEXT_MAX)).ok).toBe(true);
-    expect(parsePostText("a".repeat(POST_TEXT_MAX + 1))).toEqual({ ok: false, problem: "too_long" });
+
+  it("keeps the address the student typed for display", () => {
+    expect(listingRef(" 2115 Summit St,  Apt 2 ")?.displayAddress).toBe("2115 Summit St, Apt 2");
+  });
+
+  it("refuses text that is not a street address", () => {
+    for (const value of ["", "   ", "my place near campus", "Summit St", null, 42, undefined, "1".repeat(201)]) {
+      expect(listingRef(value)).toBeNull();
+    }
   });
 });
 
-describe("isUuid", () => {
-  it("accepts uuids only", () => {
-    expect(isUuid(LISTING)).toBe(true);
-    expect(isUuid("not-a-uuid")).toBe(false);
-    expect(isUuid(42)).toBe(false);
+describe("drafts", () => {
+  it("trims and accepts a thread", () => {
+    expect(parseThreadDraft({ title: "  Heat?  ", body: " Is the heat included? " })).toEqual({
+      ok: true,
+      draft: { title: "Heat?", body: "Is the heat included?" },
+    });
+  });
+
+  it("names every problem at once", () => {
+    expect(parseThreadDraft({ title: "  ", body: "x".repeat(BODY_MAX + 1) })).toEqual({
+      ok: false,
+      errors: { title: "missing", body: "too_long" },
+    });
+    expect(parseThreadDraft({ title: "x".repeat(TITLE_MAX + 1), body: "ok" })).toEqual({
+      ok: false,
+      errors: { title: "too_long" },
+    });
+    expect(parseThreadDraft(null)).toEqual({ ok: false, errors: { title: "missing", body: "missing" } });
+  });
+
+  it("checks a reply body", () => {
+    expect(parseReplyBody(" yes ")).toEqual({ ok: true, body: "yes" });
+    expect(parseReplyBody(7)).toEqual({ ok: false, errors: { body: "missing" } });
+  });
+
+  it("accepts only uuids as row ids", () => {
+    expect(isRowId(crypto.randomUUID())).toBe(true);
+    expect(isRowId("1; drop table threads")).toBe(false);
+    expect(isRowId(undefined)).toBe(false);
   });
 });
 
-describe("authorLabel", () => {
-  it("names the viewer's own posts", () => {
-    expect(authorLabel(ME, ME)).toBe("You");
-    expect(authorLabel(OTHER, ME)).toBe("Student ABCD");
-    expect(authorLabel(OTHER, null)).toBe("Student ABCD");
-  });
-});
+describe("memoryThreadStore", () => {
+  it("never tells a reader who wrote a post", async () => {
+    const store = memoryThreadStore(tickingClock());
+    const thread = await store.createThread(alice, summit, { title: "Mold", body: "Bathroom ceiling." });
+    await store.addReply(bob, thread.id, "Same in 2B.");
 
-describe("decodeThreads", () => {
-  it("orders threads newest first and replies oldest first, dropping bad rows", () => {
-    const threads = decodeThreads([
-      {
-        thread_id: "t1",
-        listing_id: LISTING,
-        author_id: ME,
-        text: "older",
-        created_at: "2026-11-01T00:00:00Z",
-        replies: [
-          { reply_id: "r2", thread_id: "t1", author_id: OTHER, text: "second", created_at: "2026-11-03T00:00:00Z" },
-          { reply_id: "r1", thread_id: "t1", author_id: ME, text: "first", created_at: "2026-11-02T00:00:00Z" },
-          { reply_id: 7 },
-        ],
-      },
-      { thread_id: "t2", listing_id: LISTING, author_id: OTHER, text: "newer", created_at: "2026-11-05T00:00:00Z" },
-      { thread_id: "broken" },
-    ]);
-    expect(threads.map((t) => t.threadId)).toEqual(["t2", "t1"]);
-    expect(threads[1].replies.map((r) => r.text)).toEqual(["first", "second"]);
-    expect(threads[0].replies).toEqual([]);
+    for (const viewer of [alice, bob, null]) {
+      const serialized = JSON.stringify(await store.list(summit, viewer));
+      expect(serialized).not.toContain(alice);
+      expect(serialized).not.toContain(bob);
+    }
   });
-  it("returns an empty list for non-arrays", () => {
-    expect(decodeThreads(null)).toEqual([]);
-  });
-});
 
-describe("listings", () => {
-  it("decodes numeric strings from Postgres numeric columns", () => {
-    const listing = decodeListing({ listing_id: LISTING, address: "1 High St", rent: "1250.00", bedrooms: 2 });
-    expect(listing?.rent).toBe(1250);
-    expect(listing?.bedrooms).toBe(2);
-    expect(decodeListings([{ nope: true }, { listing_id: LISTING }])).toHaveLength(1);
+  it("marks only the viewer's own posts as mine", async () => {
+    const store = memoryThreadStore(tickingClock());
+    const thread = await store.createThread(alice, summit, { title: "Mold", body: "Bathroom ceiling." });
+    await store.addReply(bob, thread.id, "Same in 2B.");
+
+    const [asAlice] = await store.list(summit, alice);
+    expect(asAlice.mine).toBe(true);
+    expect(asAlice.replies.map((reply) => reply.mine)).toEqual([false]);
+
+    const [asBob] = await store.list(summit, bob);
+    expect(asBob.mine).toBe(false);
+    expect(asBob.replies.map((reply) => reply.mine)).toEqual([true]);
+
+    const [signedOut] = await store.list(summit, null);
+    expect(signedOut.mine).toBe(false);
+    expect(signedOut.replies[0].mine).toBe(false);
   });
-  it("builds a readable title", () => {
-    expect(listingTitle({ address: "1 High St", city: "Columbus", stateCode: "OH" })).toBe("1 High St, Columbus, OH");
-    expect(listingTitle({ address: null, city: null, stateCode: null })).toBe("Unnamed listing");
+
+  it("shows a building's threads to every unit in it and to no other building", async () => {
+    const store = memoryThreadStore(tickingClock());
+    await store.createThread(alice, listingRef("2115 Summit St, Apt 2")!, { title: "Parking", body: "Lot full." });
+
+    expect((await store.list(listingRef("2115 Summit Street #4")!, null)).map((t) => t.title)).toEqual(["Parking"]);
+    expect(await store.list(norwich, null)).toEqual([]);
+  });
+
+  it("lists newest threads first with replies oldest first, capped per listing", async () => {
+    const store = memoryThreadStore(tickingClock());
+    const first = await store.createThread(alice, summit, { title: "first", body: "." });
+    await store.createThread(alice, summit, { title: "second", body: "." });
+    await store.addReply(bob, first.id, "reply 1");
+    await store.addReply(alice, first.id, "reply 2");
+
+    const listed = await store.list(summit, null);
+    expect(listed.map((t) => t.title)).toEqual(["second", "first"]);
+    expect(listed[1].replies.map((r) => r.body)).toEqual(["reply 1", "reply 2"]);
+
+    for (let i = 0; i < THREADS_PER_LISTING; i++) {
+      await store.createThread(bob, summit, { title: `bulk ${i}`, body: "." });
+    }
+    const capped = await store.list(summit, null);
+    expect(capped).toHaveLength(THREADS_PER_LISTING);
+    expect(capped[0].title).toBe(`bulk ${THREADS_PER_LISTING - 1}`);
+  });
+
+  it("lets only the author delete a thread, and takes its replies with it", async () => {
+    const store = memoryThreadStore(tickingClock());
+    const thread = await store.createThread(alice, summit, { title: "Mold", body: "." });
+    const reply = await store.addReply(bob, thread.id, "Same.");
+
+    expect(await store.deleteThread(bob, thread.id)).toBe(false);
+    expect(await store.list(summit, null)).toHaveLength(1);
+
+    expect(await store.deleteThread(alice, thread.id)).toBe(true);
+    expect(await store.list(summit, null)).toEqual([]);
+    expect(await store.deleteReply(bob, reply!.id)).toBe(false);
+  });
+
+  it("lets only the author delete a reply, even on their own thread", async () => {
+    const store = memoryThreadStore(tickingClock());
+    const thread = await store.createThread(alice, summit, { title: "Mold", body: "." });
+    const reply = await store.addReply(bob, thread.id, "Same.");
+
+    expect(await store.deleteReply(alice, reply!.id)).toBe(false);
+    expect(await store.deleteReply(bob, reply!.id)).toBe(true);
+    expect((await store.list(summit, null))[0].replies).toEqual([]);
+  });
+
+  it("refuses a reply to a thread that does not exist", async () => {
+    const store = memoryThreadStore(tickingClock());
+    expect(await store.addReply(alice, crypto.randomUUID(), "hello?")).toBeNull();
+  });
+
+  it("does not mix listings that share a display address but not a key", async () => {
+    const store = memoryThreadStore(tickingClock());
+    const fake: ListingRef = { key: "999 nowhere rd", displayAddress: summit.displayAddress };
+    await store.createThread(alice, fake, { title: "x", body: "." });
+    expect(await store.list(summit, null)).toEqual([]);
   });
 });

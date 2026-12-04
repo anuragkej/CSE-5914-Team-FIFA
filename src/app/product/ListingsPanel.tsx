@@ -175,14 +175,6 @@ export function ListingsPanel({
             <Button disabled={!preferencesReady} onClick={() => analyze(l)}>
               Analyze this listing
             </Button>
-            {l.communityId && (
-              <Link
-                className="p-2 text-primary"
-                href={"/listings/" + l.communityId}
-              >
-                Tenant discussions →
-              </Link>
-            )}
             {l.sourceUrl && (
               <a
                 href={l.sourceUrl}
