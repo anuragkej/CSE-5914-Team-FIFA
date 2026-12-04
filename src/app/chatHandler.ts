@@ -1,13 +1,27 @@
-import { askLeaseChat, explainWinner, type WinnerSentenceModel, type LeaseReplyModel } from "@/domain/askLease";
+import {
+  askLeaseChat,
+  explainWinner,
+  type WinnerSentenceModel,
+  type LeaseReplyModel,
+} from "@/domain/askLease";
+import { reportAnswer } from "@/domain/reportAnswer";
 import type { ChatResult } from "@/domain/leaseReply";
-import { rankAnalyses, type Ranking, type RankableAnalysis } from "@/domain/rank";
+import {
+  rankAnalyses,
+  type Ranking,
+  type RankableAnalysis,
+} from "@/domain/rank";
 import { isAnalysis, persistedAnalysis } from "@/domain/savedAnalyses";
 import type { Analysis } from "@/domain/types";
 
-export type ChatHttpResult = ChatResult | { kind: "invalid" } | { kind: "unavailable" };
+export type ChatHttpResult =
+  ChatResult | { kind: "invalid" } | { kind: "unavailable" };
 
 export type RecommendHttpResult =
-  | { ranking: Ranking; sentence: Awaited<ReturnType<typeof explainWinner>>["sentence"] }
+  | {
+      ranking: Ranking;
+      sentence: Awaited<ReturnType<typeof explainWinner>>["sentence"];
+    }
   | { kind: "invalid" };
 
 const MAX_ITEMS = 20;
@@ -18,6 +32,11 @@ export async function handleChatRequest(
 ): Promise<ChatHttpResult> {
   const parsed = parseChatBody(body);
   if (!parsed) return { kind: "invalid" };
+  if (!deps.hasApiKey) {
+    return (
+      reportAnswer(parsed.question, parsed.analysis) ?? { kind: "key_missing" }
+    );
+  }
   try {
     return await askLeaseChat({
       question: parsed.question,
@@ -38,16 +57,23 @@ export async function handleRecommendRequest(
   const items = parseRecommendBody(body);
   if (!items) return { kind: "invalid" };
   try {
-    return await explainWinner({ items, hasApiKey: deps.hasApiKey, model: deps.model });
+    return await explainWinner({
+      items,
+      hasApiKey: deps.hasApiKey,
+      model: deps.model,
+    });
   } catch {
     return { ranking: rankAnalyses(items), sentence: { kind: "unavailable" } };
   }
 }
 
-export function questionFromChatBody(body: unknown): { question: string; analysis: unknown } | null {
+export function questionFromChatBody(
+  body: unknown,
+): { question: string; analysis: unknown } | null {
   const record = objectRecord(body);
   if (!record) return null;
-  if (typeof record.question === "string") return { question: record.question, analysis: record.analysis };
+  if (typeof record.question === "string")
+    return { question: record.question, analysis: record.analysis };
   if (!Array.isArray(record.messages)) return null;
   let question = "";
   for (const message of record.messages) {
@@ -56,7 +82,9 @@ export function questionFromChatBody(body: unknown): { question: string; analysi
     const text = row.parts
       .map((part) => {
         const item = objectRecord(part);
-        return item && item.type === "text" && typeof item.text === "string" ? item.text : "";
+        return item && item.type === "text" && typeof item.text === "string"
+          ? item.text
+          : "";
       })
       .join("");
     if (text.length > 0) question = text;
@@ -64,19 +92,35 @@ export function questionFromChatBody(body: unknown): { question: string; analysi
   return { question, analysis: record.analysis };
 }
 
-function parseChatBody(value: unknown): { question: string; analysis: Analysis } | null {
+function parseChatBody(
+  value: unknown,
+): { question: string; analysis: Analysis } | null {
   const request = questionFromChatBody(value);
   if (!request || !isAnalysis(request.analysis)) return null;
-  return { question: request.question, analysis: persistedAnalysis(request.analysis) };
+  return {
+    question: request.question,
+    analysis: persistedAnalysis(request.analysis),
+  };
 }
 
 function parseRecommendBody(value: unknown): RankableAnalysis[] | null {
   const record = objectRecord(value);
-  if (!record || !Array.isArray(record.items) || record.items.length > MAX_ITEMS) return null;
+  if (
+    !record ||
+    !Array.isArray(record.items) ||
+    record.items.length > MAX_ITEMS
+  )
+    return null;
   const items: RankableAnalysis[] = [];
   for (const item of record.items) {
     const row = objectRecord(item);
-    if (!row || typeof row.id !== "string" || row.id.length === 0 || row.id.length > 80) return null;
+    if (
+      !row ||
+      typeof row.id !== "string" ||
+      row.id.length === 0 ||
+      row.id.length > 80
+    )
+      return null;
     if (!isAnalysis(row.analysis)) return null;
     items.push({ id: row.id, analysis: persistedAnalysis(row.analysis) });
   }
@@ -103,7 +147,8 @@ function errorFields(error: unknown): { status: string; code: string } {
   while (current && typeof current === "object" && !seen.has(current)) {
     seen.add(current);
     const record = current as Record<string, unknown>;
-    if (typeof record.statusCode === "number") status = String(record.statusCode);
+    if (typeof record.statusCode === "number")
+      status = String(record.statusCode);
     const found = codeFrom(record);
     if (found) code = found;
     if (current instanceof Error && current.name) name = current.name;
@@ -121,7 +166,9 @@ function codeFrom(record: Record<string, unknown>): string | null {
   if (fromData) return fromData;
   if (typeof record.responseBody !== "string") return null;
   try {
-    const parsed = JSON.parse(record.responseBody) as { error?: { code?: unknown } };
+    const parsed = JSON.parse(record.responseBody) as {
+      error?: { code?: unknown };
+    };
     return publicCode(parsed.error?.code);
   } catch {
     return null;

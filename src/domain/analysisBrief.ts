@@ -1,3 +1,4 @@
+import { sharedCosts } from "./costSharing";
 import type { Analysis, Cadence, Flag, Verdict } from "./types";
 
 /** Field names the model may cite. They name the brief, not the raw lease. */
@@ -13,6 +14,7 @@ export const CITATION_FIELDS = [
   "flags",
   "marketNote",
   "questions",
+  "personalCosts",
 ] as const;
 
 export type CitationField = (typeof CITATION_FIELDS)[number];
@@ -36,10 +38,35 @@ export interface AnalysisBrief {
   flags: Array<Pick<Flag, "code" | "severity" | "title">>;
   marketNote: string;
   questions: string[];
+  personalCosts: {
+    people: number;
+    method: "equal" | "custom";
+    personNumber: number;
+    rows: Array<{
+      label: string;
+      householdCents: number | null;
+      personalCents: number | null;
+    }>;
+  } | null;
 }
 
 export function analysisBrief(analysis: Analysis): AnalysisBrief {
+  const shared = analysis.sharing
+    ? sharedCosts(analysis, analysis.sharing)
+    : null;
   return {
+    personalCosts: shared
+      ? {
+          people: shared.settings.people,
+          method: shared.settings.method,
+          personNumber: shared.settings.personIndex + 1,
+          rows: shared.rows.map((row) => ({
+            label: row.label,
+            householdCents: row.household,
+            personalCents: row.personal,
+          })),
+        }
+      : null,
     rentCents: analysis.terms.monthlyRent,
     fees: analysis.terms.fees.map((fee) => ({
       label: fee.label,
@@ -69,9 +96,12 @@ export function analysisBrief(analysis: Analysis): AnalysisBrief {
 function marketNote(analysis: Analysis): string {
   const market = analysis.market;
   const parts = [`Market verdict: ${marketLabel(market.verdict)}.`];
-  if (market.fmr !== null) parts.push(`HUD fair market rent is ${market.fmr} cents.`);
-  if (market.compMedian !== null) parts.push(`Median of nearby comps is ${market.compMedian} cents.`);
-  if (market.comps.length === 0) parts.push("No comparable listings were found.");
+  if (market.fmr !== null)
+    parts.push(`HUD fair market rent is ${market.fmr} cents.`);
+  if (market.compMedian !== null)
+    parts.push(`Median of nearby comps is ${market.compMedian} cents.`);
+  if (market.comps.length === 0)
+    parts.push("No comparable listings were found.");
   return parts.join(" ");
 }
 

@@ -20,6 +20,7 @@ import {
 } from "./openaiLeaseModel";
 
 const brief: AnalysisBrief = {
+  personalCosts: null,
   rentCents: 145000,
   fees: [],
   depositCents: 145000,
