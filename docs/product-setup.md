@@ -104,3 +104,24 @@ Housing preferences now distinguish a household rent budget from a per-person re
 Per-person discovery multiplies the budget by the confirmed group size and shows the equal
 advertised-rent estimate for one person. Fees are additional; availability does not confirm
 occupancy permission. The selected group size follows a listing into the lease review.
+
+## Live data credentials and failure states
+
+Set **server-only** `RENTCAST_API_KEY` and optional `OPENAI_API_KEY` as secret environment
+variables in both Vercel Production and Preview. A deployment must be rebuilt to receive
+changed settings. Do not prefix these keys with `NEXT_PUBLIC_`, add them to Git, or paste
+values into PRs. RentCast requires an active API plan (including its free API plan); a valid
+key by itself is insufficient. The account owner must activate the plan in RentCast.
+
+Owner lookup distinguishes: not configured, provider credentials rejected, inactive API plan,
+access denied, quota reached, temporary service failure, no matching property, a found
+property with missing owner information, and an owner-name comparison. Provider error bodies
+and credentials are never copied into user-facing errors. A missing owner field preserves the
+property record and does not imply a bad address or an owner mismatch. No additional database
+migration is needed for the nullable owner field in saved report JSON.
+
+**Analysis is not AI extraction.** PDF.js reads selectable text; `RuleBasedExtractor` parses
+terms; deterministic rules calculate costs and flags. OpenAI is optional for custom report
+chat and a short explanation of the deterministic saved-lease comparison. Listing discovery
+uses preferences and provider data. An OpenAI key does not enable AI lease parsing or verify
+ownership.

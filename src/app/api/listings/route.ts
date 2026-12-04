@@ -1,5 +1,9 @@
 import { loadListings } from "@/adapters/supabaseThreads";
-import { rentalListings, type RentalListing } from "@/adapters/live/rentcast";
+import {
+  rentalListings,
+  rentalDataFailureMessage,
+  type RentalListing,
+} from "@/adapters/live/rentcast";
 export async function GET() {
   const listings: RentalListing[] = [];
   let message = "";
@@ -32,8 +36,10 @@ export async function GET() {
   if (process.env.RENTCAST_API_KEY) {
     try {
       listings.push(...(await rentalListings()));
-    } catch {
-      message += " Live rental listings could not be refreshed. Please retry.";
+    } catch (error) {
+      message +=
+        " Live rental listings could not be refreshed. " +
+        rentalDataFailureMessage(error);
     }
   }
   const seen = new Set<string>();

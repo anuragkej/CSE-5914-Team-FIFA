@@ -3,7 +3,11 @@ import { sampleDocuments } from "@/adapters/mock/sampleDocuments";
 import { createPorts } from "@/adapters";
 import type { AnalysisInput, FairMarketRent } from "@/domain/types";
 import type { AnalysisPorts } from "@/domain/ports";
-import { liveComparables, liveProperty } from "./rentcast";
+import {
+  liveComparables,
+  liveProperty,
+  rentalDataFailureMessage,
+} from "./rentcast";
 import fmr from "@/adapters/mock/fixtures/fmr-columbus-fy2026.json";
 
 export function analysisPorts(
@@ -20,6 +24,9 @@ export function analysisPorts(
     return createPorts();
   }
   const keyPresent = Boolean(process.env.RENTCAST_API_KEY?.trim());
+  let ownerLookupIssue: string | null = keyPresent
+    ? null
+    : "Ownership was not checked because live property data is not configured for this deployment.";
   if (!keyPresent)
     warnings.push(
       "Live market and owner lookups are unavailable. Confirm rent comparisons and ownership independently.",
@@ -40,21 +47,26 @@ export function analysisPorts(
             query.address,
             query.limit,
           );
-        } catch {
-          warnings.push("Nearby rental data could not be loaded.");
+        } catch (error) {
+          warnings.push(
+            "Nearby rental data could not be loaded. " +
+              rentalDataFailureMessage(error),
+          );
           return [];
         }
       },
     },
     propertyRecords: {
+      unavailableReason: () => ownerLookupIssue,
       async findByAddress(address) {
         if (!keyPresent) return null;
+        ownerLookupIssue = null;
         try {
           return await liveProperty(address);
-        } catch {
-          warnings.push(
-            "Owner records could not be loaded. Verify the owner independently.",
-          );
+        } catch (error) {
+          ownerLookupIssue =
+            "Ownership was not checked. " + rentalDataFailureMessage(error);
+          warnings.push(ownerLookupIssue);
           return null;
         }
       },

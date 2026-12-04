@@ -45,6 +45,7 @@ export async function analyze(
 
   const cost = computeCost(terms);
   const market = compareToMarket(terms.monthlyRent, terms.bedrooms, fmr, comps);
+  const lookupUnavailable = ports.propertyRecords.unavailableReason?.();
   const ownership =
     terms.address === null
       ? {
@@ -53,7 +54,14 @@ export async function analyze(
           record: null,
           detail: "No address found, so ownership was not checked.",
         }
-      : checkOwnership(terms.landlordName, record);
+      : lookupUnavailable
+        ? {
+            status: "not_checked" as const,
+            claimedLandlord: terms.landlordName,
+            record: null,
+            detail: lookupUnavailable,
+          }
+        : checkOwnership(terms.landlordName, record);
 
   const flags = evaluateRules({ terms, cost, market, ownership });
   const verdict = deriveVerdict(flags, cost);

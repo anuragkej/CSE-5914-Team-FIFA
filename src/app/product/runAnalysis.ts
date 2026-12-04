@@ -1,9 +1,6 @@
 import { sharingSchema } from "@/domain/costSharing";
 import { leaseSummary } from "@/domain/leaseSummary";
 import { readAnalyzeForm } from "@/app/analyzeInput";
-import { deriveVerdict } from "@/domain/verdict";
-import { questionsFor } from "@/domain/questions";
-import { evaluateRules } from "@/domain/rules";
 import { analyze } from "@/domain/analyze";
 import { analysisPorts } from "@/adapters/live/analysisPorts";
 import type { AnalysisInput } from "@/domain/types";
@@ -51,22 +48,6 @@ export async function runAnalysis(value: unknown) {
   const input = validatedInput(value),
     warnings: string[] = [];
   const result = await analyze(input, analysisPorts(input, warnings));
-  if (
-    warnings.some((w) =>
-      /owner lookups are unavailable|Owner records could not be loaded/.test(w),
-    )
-  ) {
-    result.ownership = {
-      status: "not_checked",
-      claimedLandlord: result.terms.landlordName,
-      record: null,
-      detail:
-        "Ownership was not checked because the records service is unavailable. Verify the owner independently before paying.",
-    };
-    result.flags = evaluateRules(result);
-    result.verdict = deriveVerdict(result.flags, result.cost);
-    result.questions = questionsFor(result);
-  }
   warnings.push(...leaseSummary(input.text).notes);
   if (warnings.length) {
     result.flags.push(

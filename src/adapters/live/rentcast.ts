@@ -29,6 +29,42 @@ function number(value: unknown): number | null {
 function string(value: unknown): string {
   return typeof value === "string" ? value : "";
 }
+export type RentalDataFailure =
+  | "subscription_inactive"
+  | "invalid_key"
+  | "access_denied"
+  | "rate_limited"
+  | "provider_unavailable";
+export class RentCastError extends Error {
+  constructor(public readonly kind: RentalDataFailure) {
+    super(
+      kind === "provider_unavailable"
+        ? "The rental data provider could not be reached."
+        : rentalDataFailureText(kind),
+    );
+    this.name = "RentCastError";
+  }
+}
+function rentalDataFailureText(kind: RentalDataFailure): string {
+  switch (kind) {
+    case "subscription_inactive":
+      return "The rental data provider's API plan is inactive. The project administrator must activate an API plan before live lookups can run.";
+    case "invalid_key":
+      return "The rental data provider rejected this deployment's credentials. The project administrator must check the API key.";
+    case "access_denied":
+      return "The rental data provider denied access to these records. The project administrator must check API permissions and plan access.";
+    case "rate_limited":
+      return "The rental data provider's request limit was reached. Retry after the limit resets.";
+    case "provider_unavailable":
+      return "The rental data provider could not be reached. Retry later.";
+  }
+}
+export function rentalDataFailureMessage(error: unknown): string {
+  return rentalDataFailureText(
+    error instanceof RentCastError ? error.kind : "provider_unavailable",
+  );
+}
+
 export async function rentcast(
   path: string,
   params: Record<string, string>,
@@ -43,8 +79,29 @@ export async function rentcast(
       next: { revalidate: 3600 },
     },
   );
-  if (!response.ok)
-    throw new Error("The rental data provider could not be reached.");
+  if (!response.ok) {
+    // Inspect provider error codes only to classify the failure. Never expose the
+    // response body, request headers, or credentials to users or logs.
+    let body = "";
+    try {
+      body = (await response.text()).slice(0, 4096);
+    } catch {}
+    const inactive =
+      /subscription[\/_ -]*inactive|billing[\/_ -]*subscription|inactive[\s_-]*(?:api[\s_-]*)?(?:plan|subscription)/i.test(
+        body,
+      );
+    throw new RentCastError(
+      inactive
+        ? "subscription_inactive"
+        : response.status === 401
+          ? "invalid_key"
+          : response.status === 429
+            ? "rate_limited"
+            : response.status === 403
+              ? "access_denied"
+              : "provider_unavailable",
+    );
+  }
   const body: unknown = await response.json();
   if (!Array.isArray(body))
     throw new Error("Unexpected rental provider response.");

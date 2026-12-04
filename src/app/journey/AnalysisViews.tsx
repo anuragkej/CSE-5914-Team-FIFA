@@ -336,10 +336,14 @@ export function OwnershipBody({ analysis }: { analysis: Analysis }) {
         </p>
         <p className="mt-2">{analysis.ownership.detail}</p>
         <p className="mt-2 text-sm text-muted-foreground">
-          Claimed landlord: {analysis.ownership.claimedLandlord ?? "—"}.
-          Ownership source
-          {record?.source ? ` (${record.source})` : ""}.
+          Claimed landlord:{" "}
+          {analysis.ownership.claimedLandlord ?? "Not provided"}
         </p>
+        {record?.source?.trim() && (
+          <p className="mt-2 text-sm text-muted-foreground">
+            Ownership source: {record.source}
+          </p>
+        )}
       </section>
       {record && (
         <dl className="grid max-w-lg grid-cols-2 gap-2 rounded-xl border border-border bg-white p-6">
