@@ -89,9 +89,9 @@ export function ReviewPanel() {
           setFields(
             reviewFields({
               ...terms,
-              address: current?.address ?? terms.address,
+              address: current?.address?.trim() || terms.address,
               bedrooms: current?.bedrooms ?? terms.bedrooms,
-              landlordName: current?.landlordName ?? terms.landlordName,
+              landlordName: current?.landlordName?.trim() || terms.landlordName,
               monthlyRent: current?.monthlyRent ?? terms.monthlyRent,
               securityDeposit:
                 current?.securityDeposit ?? terms.securityDeposit,
