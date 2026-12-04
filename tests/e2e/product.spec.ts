@@ -1,10 +1,14 @@
+import { installmentLease } from "../fixtures/installmentLease";
 import { test, expect } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 
 const lease =
   "RESIDENTIAL LEASE AGREEMENT. Landlord: Test Homes LLC. Premises: 123 Test St, Columbus, OH 43201. This is a 2 bedroom apartment. Rent is $1200 per month for a 12 month lease. Security deposit is $1200. Tenant pays a utility fee of $40 per month. Landlord gives 24 hours notice before entry.";
 function pdf(text: string): Buffer {
-  const stream = `BT /F1 10 Tf 30 700 Td (${text.replace(/[()\\]/g, "\\$&")}) Tj ET`;
+  const stream = `BT /F1 10 Tf 30 700 Td ${text
+    .split("\n")
+    .map((line) => `(${line.replace(/[()\\]/g, "\\$&")}) Tj 0 -12 Td`)
+    .join(" ")} ET`;
   const objects = [
     "<< /Type /Catalog /Pages 2 0 R >>",
     "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
@@ -222,4 +226,35 @@ test("two independently analyzed leases are compared and open the correct report
   await expect(
     page.getByText("Advertised rent $1,100", { exact: true }),
   ).toBeVisible();
+});
+
+test("multi-line installment lease uses the property and base-rent allocation, not office or permit amounts", async ({
+  page,
+}) => {
+  await page.goto("/analyze/upload");
+  await page
+    .getByLabel("Lease document", { exact: true })
+    .setInputFiles({
+      name: "installment-lease.pdf",
+      mimeType: "application/pdf",
+      buffer: pdf(installmentLease),
+    });
+  await expect(page).toHaveURL(/analyze\/review/);
+  await expect(page.getByLabel("Property address")).toHaveValue(
+    "55 W. 11th Apt. ABCD",
+  );
+  await expect(page.getByLabel("Monthly base rent")).toHaveValue("$3,200");
+  await expect(page.getByLabel("Security deposit")).toHaveValue("$3,200");
+  await expect(page.getByLabel("Lease term", { exact: true })).toHaveValue(
+    "12",
+  );
+  await expect(page.getByLabel("Bedrooms", { exact: true })).toHaveValue("");
+  await expect(
+    page.getByRole("region", { name: "Extraction notes" }),
+  ).toContainText("Electricity is paid separately");
+  await page.getByRole("button", { name: "Confirm & analyze" }).click();
+  await page.getByRole("button", { name: "See the overview" }).click();
+  await page.getByRole("link", { name: "True cost", exact: true }).click();
+  await expect(page.getByText("$3,745.42", { exact: true })).toBeVisible();
+  await expect(page.getByText("$7,555", { exact: true })).toBeVisible();
 });

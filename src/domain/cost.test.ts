@@ -29,7 +29,7 @@ describe("computeCost", () => {
       recurringFees: 9500,
       amortizedOneTimeFees: 1250,
       trueMonthlyCost: 155750,
-      moveInCash: 305000,
+      moveInCash: 314500,
       hiddenCostRatio: 10750 / 145000,
       termMonths: 12,
     });

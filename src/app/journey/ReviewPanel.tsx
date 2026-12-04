@@ -10,6 +10,8 @@ import { readAnalyzeForm } from "@/app/analyzeInput";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Field, FieldError, FieldLabel } from "@/components/ui/field";
+import { leaseSummary } from "@/domain/leaseSummary";
+import { money } from "@/app/format";
 import type { AnalysisInput } from "@/domain/types";
 import { browserDraftStore, loadDraft, saveDraft } from "./draft";
 import { reviewFields, type ReviewFields } from "./reviewFields";
@@ -38,38 +40,51 @@ export function ReviewPanel() {
   const text = sample?.text ?? draft?.text ?? null;
   const [fields, setFields] = useState<ReviewFields>(EMPTY);
   const [error, setError] = useState<string | null>(null);
+  const [ready, setReady] = useState(false);
+  const summary = text ? leaseSummary(text) : null;
 
   useEffect(() => {
     if (!text) return;
     let cancel = false;
-    void new RuleBasedExtractor().extract({ text }).then((terms) => {
-      if (!cancel) {
-        let current: AnalysisInput | null = null;
-        try {
-          if (!sample) current = loadDraft(browserDraftStore());
-        } catch {
-          /* Extraction still provides the review fields. */
+    void new RuleBasedExtractor()
+      .extract({ text })
+      .then((terms) => {
+        if (!cancel) {
+          let current: AnalysisInput | null = null;
+          try {
+            if (!sample) current = loadDraft(browserDraftStore());
+          } catch {
+            /* Extraction still provides the review fields. */
+          }
+          setReady(true);
+          setFields(
+            reviewFields({
+              ...terms,
+              address: current?.address ?? terms.address,
+              bedrooms: current?.bedrooms ?? terms.bedrooms,
+              landlordName: current?.landlordName ?? terms.landlordName,
+              monthlyRent: current?.monthlyRent ?? terms.monthlyRent,
+              securityDeposit:
+                current?.securityDeposit ?? terms.securityDeposit,
+              leaseTermMonths:
+                current?.leaseTermMonths ?? terms.leaseTermMonths,
+            }),
+          );
         }
-        setFields(
-          reviewFields({
-            ...terms,
-            address: current?.address ?? terms.address,
-            bedrooms: current?.bedrooms ?? terms.bedrooms,
-            landlordName: current?.landlordName ?? terms.landlordName,
-            monthlyRent: current?.monthlyRent ?? terms.monthlyRent,
-            securityDeposit: current?.securityDeposit ?? terms.securityDeposit,
-            leaseTermMonths: current?.leaseTermMonths ?? terms.leaseTermMonths,
-          }),
-        );
-      }
-    });
+      })
+      .catch(() => {
+        if (!cancel)
+          setError(
+            "Could not extract the fields. Go back and try pasting the lease text.",
+          );
+      });
     return () => {
       cancel = true;
     };
   }, [text, sample]);
 
   function confirm(formData: FormData) {
-    if (!text) {
+    if (!text || !ready) {
       setError("Paste at least a few sentences of the lease or listing.");
       return;
     }
@@ -131,7 +146,44 @@ export function ReviewPanel() {
       action={confirm}
       className="flex flex-col gap-5"
     >
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,1.6fr)_minmax(16rem,1fr)]">
+      {!ready && <p role="status">Reading the lease fields…</p>}
+      {ready && (
+        <section
+          className="rounded-xl border border-border bg-tint p-5"
+          aria-label="Extraction notes"
+        >
+          <h2 className="font-semibold">Check the extraction</h2>
+          <p>
+            These are suggested values from the document. A blank field means it
+            was not found; please enter it if known.
+          </p>
+          {!fields.bedrooms && (
+            <p>
+              The bedroom count was not found. Tenant counts and eligibility
+              clauses are not bedroom counts.
+            </p>
+          )}
+          {summary?.notes.map((note) => (
+            <p key={note} className="mt-2 text-sm">
+              {note}
+            </p>
+          ))}
+          {summary?.fees && (
+            <ul className="mt-3 list-disc pl-5">
+              {summary.fees.map((fee) => (
+                <li key={fee.label}>
+                  {fee.label}: {money(fee.amount)} (
+                  {fee.cadence.replaceAll("_", " ")})
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      )}
+      <fieldset
+        disabled={!ready}
+        className="grid gap-4 lg:grid-cols-[minmax(0,1.6fr)_minmax(16rem,1fr)]"
+      >
         <div className="flex flex-col gap-4 rounded-xl border border-border bg-white p-6">
           <Field>
             <FieldLabel htmlFor="address">Property address</FieldLabel>
@@ -139,6 +191,7 @@ export function ReviewPanel() {
               id="address"
               name="address"
               defaultValue={fields.address}
+              placeholder="Not found — enter if known"
               className="h-11 bg-white"
             />
           </Field>
@@ -149,6 +202,7 @@ export function ReviewPanel() {
                 id="bedrooms"
                 name="bedrooms"
                 defaultValue={fields.bedrooms}
+                placeholder="Not found — enter if known"
                 className="h-11 bg-white"
               />
             </Field>
@@ -158,16 +212,22 @@ export function ReviewPanel() {
                 id="term"
                 name="term"
                 defaultValue={fields.term.replace(" months", "")}
+                placeholder="Not found — enter if known"
                 className="h-11 bg-white"
               />
             </Field>
           </div>
+          <p className="text-sm text-muted-foreground">
+            Lease term is in months or monthly payment periods. Verify the
+            document’s exact start and end dates.
+          </p>
           <Field>
             <FieldLabel htmlFor="landlordName">Landlord / company</FieldLabel>
             <Input
               id="landlordName"
               name="landlordName"
               defaultValue={fields.landlord}
+              placeholder="Not found — enter if known"
               className="h-11 bg-white"
             />
           </Field>
@@ -178,6 +238,7 @@ export function ReviewPanel() {
                 id="rent"
                 name="rent"
                 defaultValue={fields.rent === "—" ? "" : fields.rent}
+                placeholder="Not found — enter if known"
                 className="h-11 bg-white"
               />
             </Field>
@@ -187,6 +248,7 @@ export function ReviewPanel() {
                 id="deposit"
                 name="deposit"
                 defaultValue={fields.deposit === "—" ? "" : fields.deposit}
+                placeholder="Not found — enter if known"
                 className="h-11 bg-white"
               />
             </Field>
@@ -207,14 +269,16 @@ export function ReviewPanel() {
             market and ownership data is identified in your report.
           </p>
         </aside>
-      </div>
+      </fieldset>
       <details className="rounded-xl border bg-white p-4">
         <summary>Review extracted lease text</summary>
         <pre className="mt-3 whitespace-pre-wrap text-sm">{text}</pre>
       </details>
       {error && <FieldError>{error}</FieldError>}
       <div className="flex flex-wrap gap-3">
-        <Button type="submit">Confirm & analyze →</Button>
+        <Button type="submit" disabled={!ready}>
+          Confirm & analyze →
+        </Button>
         <Button
           variant="outline"
           nativeButton={false}

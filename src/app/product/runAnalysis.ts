@@ -1,3 +1,4 @@
+import { leaseSummary } from "@/domain/leaseSummary";
 import { readAnalyzeForm } from "@/app/analyzeInput";
 import { deriveVerdict } from "@/domain/verdict";
 import { questionsFor } from "@/domain/questions";
@@ -63,6 +64,7 @@ export async function runAnalysis(value: unknown) {
     result.verdict = deriveVerdict(result.flags, result.cost);
     result.questions = questionsFor(result);
   }
+  warnings.push(...leaseSummary(input.text).notes);
   if (warnings.length) {
     result.flags.push(
       ...warnings.map((detail, i) => ({

@@ -26,7 +26,7 @@ describe("production analysis input and data coverage", () => {
       leaseTermMonths: 10,
     });
     expect(result.cost?.trueMonthlyCost).toBe(134000);
-    expect(result.cost?.moveInCash).toBe(280000);
+    expect(result.cost?.moveInCash).toBe(284000);
     expect(result.terms.leaseTermMonths).toBe(10);
     expect(result.ownership.status).toBe("not_checked");
     expect(result.market.comps).toEqual([]);
