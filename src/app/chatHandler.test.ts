@@ -1,7 +1,20 @@
 import { describe, expect, it, vi } from "vitest";
 import type { LeaseReplyModel, WinnerSentenceModel } from "@/domain/askLease";
+import { POST } from "./api/chat/route";
+import { reportAnswer } from "@/domain/reportAnswer";
 import type { Analysis } from "@/domain/types";
-import { chatErrorLine, handleChatRequest, handleRecommendRequest, questionFromChatBody } from "./chatHandler";
+import {
+  chatErrorLine,
+  handleChatRequest,
+  handleRecommendRequest,
+  questionFromChatBody,
+} from "./chatHandler";
+
+const routeModel = vi.hoisted(() => ({ complete: vi.fn() }));
+vi.mock("@/adapters/openaiLeaseModel", () => ({
+  openAiKeyPresent: () => true,
+  openAiLeaseReplyModel: () => routeModel,
+}));
 
 const LEASE = "FULL_PASTED_LEASE_SHOULD_NOT_BE_SENT";
 
@@ -43,13 +56,20 @@ const analysis = {
     comps: [],
     verdict: "unknown",
   },
-  ownership: { status: "match", claimedLandlord: "Buckeye Campus Properties LLC", record: null, detail: "Match." },
+  ownership: {
+    status: "match",
+    claimedLandlord: "Buckeye Campus Properties LLC",
+    record: null,
+    detail: "Match.",
+  },
   flags: [],
   verdict: { tone: "clear", headline: "Clear", summary: "Clear." },
   questions: ["Can I pay by check?"],
 } satisfies Analysis;
 
-function replyModel(impl: LeaseReplyModel["complete"]): LeaseReplyModel & { complete: ReturnType<typeof vi.fn> } {
+function replyModel(
+  impl: LeaseReplyModel["complete"],
+): LeaseReplyModel & { complete: ReturnType<typeof vi.fn> } {
   return { complete: vi.fn(impl) };
 }
 
@@ -59,7 +79,10 @@ describe("handleChatRequest", () => {
       throw new Error("should not be called");
     });
     const result = await handleChatRequest(
-      { question: "what is the real monthly cost?", analysis: { ...analysis, text: LEASE } },
+      {
+        question: "Can I bring my cat?",
+        analysis: { ...analysis, text: LEASE },
+      },
       { hasApiKey: false, model },
     );
     expect(result).toEqual({ kind: "key_missing" });
@@ -74,7 +97,10 @@ describe("handleChatRequest", () => {
       citations: ["fees"],
     }));
     const result = await handleChatRequest(
-      { question: "what fees are there?", analysis: { ...analysis, text: LEASE } },
+      {
+        question: "what fees are there?",
+        analysis: { ...analysis, text: LEASE },
+      },
       { hasApiKey: true, model },
     );
     expect(result).toEqual({
@@ -94,7 +120,10 @@ describe("handleChatRequest", () => {
       answer: "There is a charge of $9,999.",
       citations: ["fees"],
     }));
-    const result = await handleChatRequest({ question: "any other fees?", analysis }, { hasApiKey: true, model });
+    const result = await handleChatRequest(
+      { question: "any other fees?", analysis },
+      { hasApiKey: true, model },
+    );
     expect(result).toEqual({ kind: "refusal", reason: "not_in_analysis" });
   });
 
@@ -128,9 +157,97 @@ describe("handleChatRequest", () => {
   });
 
   it("rejects a body that is not a question about an analysis", async () => {
-    const model = replyModel(async () => ({ kind: "refusal", reason: "off_topic" }));
-    expect(await handleChatRequest({ question: "hi" }, { hasApiKey: true, model })).toEqual({ kind: "invalid" });
+    const model = replyModel(async () => ({
+      kind: "refusal",
+      reason: "off_topic",
+    }));
+    expect(
+      await handleChatRequest({ question: "hi" }, { hasApiKey: true, model }),
+    ).toEqual({ kind: "invalid" });
     expect(model.complete).not.toHaveBeenCalled();
+  });
+});
+
+describe("chat routing regressions", () => {
+  it.each([
+    "Are there any hidden fees or application fees that aren't really visible?",
+    "Do you think that next year it could lower the rent or increase?",
+    "Can I bring my cat?",
+    "What is my share?",
+  ])(
+    "sends the latest question to the configured model through the streaming route: %s",
+    async (question) => {
+      const reply = {
+        kind: "answer",
+        topic: "clauses",
+        answer: "A response to this specific question.",
+        citations: ["questions"],
+      };
+      routeModel.complete.mockReset().mockResolvedValue(reply);
+      const response = await POST(
+        new Request("http://localhost/api/chat", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            analysis,
+            messages: [
+              {
+                role: "user",
+                parts: [
+                  { type: "text", text: "What is the real monthly cost?" },
+                ],
+              },
+              {
+                role: "assistant",
+                parts: [{ type: "text", text: "Earlier cost answer." }],
+              },
+              { role: "user", parts: [{ type: "text", text: question }] },
+            ],
+          }),
+        }),
+      );
+      expect(response.headers.get("content-type")).toContain(
+        "text/event-stream",
+      );
+      const stream = await response.text();
+      expect(stream).toContain(reply.answer);
+      expect(stream).not.toContain("The base rent is");
+      expect(routeModel.complete).toHaveBeenCalledOnce();
+      expect(routeModel.complete.mock.calls[0][0].question).toBe(question);
+    },
+  );
+
+  it("keeps basic report answers offline without treating pet or future questions as costs", async () => {
+    const model = replyModel(async () => {
+      throw new Error("must not call model");
+    });
+    const result = await handleChatRequest(
+      { question: "What is the real monthly cost?", analysis },
+      { hasApiKey: false, model },
+    );
+    expect(result).toMatchObject({ kind: "answer", topic: "fees" });
+    for (const question of [
+      "Can I bring my cat?",
+      "Will rent increase next year?",
+      "Can my landlord allow pets?",
+      "What is my lease renewal policy?",
+    ]) {
+      expect(reportAnswer(question, analysis)).toBeNull();
+    }
+    expect(model.complete).not.toHaveBeenCalled();
+  });
+
+  it("preserves a missing-information refusal instead of replacing it with costs", async () => {
+    const model = replyModel(async () => ({
+      kind: "refusal",
+      reason: "not_in_analysis",
+    }));
+    expect(
+      await handleChatRequest(
+        { question: "Can I bring my cat?", analysis },
+        { hasApiKey: true, model },
+      ),
+    ).toEqual({ kind: "refusal", reason: "not_in_analysis" });
   });
 });
 
@@ -139,7 +256,10 @@ describe("questionFromChatBody", () => {
     const body = questionFromChatBody({
       analysis,
       messages: [
-        { role: "user", parts: [{ type: "text", text: "What is the real monthly cost?" }] },
+        {
+          role: "user",
+          parts: [{ type: "text", text: "What is the real monthly cost?" }],
+        },
         { role: "assistant", parts: [{ type: "text", text: "later" }] },
       ],
     });
@@ -152,20 +272,43 @@ describe("handleRecommendRequest", () => {
   it("blocks the cheaper scam listing and describes only the winner", async () => {
     const scam: Analysis = {
       ...analysis,
-      terms: { ...analysis.terms, monthlyRent: 40000, fees: [], paymentMethods: ["Zelle"] },
-      cost: { ...analysis.cost, rent: 40000, recurringFees: 0, trueMonthlyCost: 40000, moveInCash: 80000 },
+      terms: {
+        ...analysis.terms,
+        monthlyRent: 40000,
+        fees: [],
+        paymentMethods: ["Zelle"],
+      },
+      cost: {
+        ...analysis.cost,
+        rent: 40000,
+        recurringFees: 0,
+        trueMonthlyCost: 40000,
+        moveInCash: 80000,
+      },
       ownership: { ...analysis.ownership, status: "mismatch" },
-      flags: [{ code: "P2P_PAYMENT_REQUEST", severity: "danger", title: "Zelle", detail: "Scam pattern." }],
-      verdict: { tone: "stop", headline: "Do not pay anything yet", summary: "Stop." },
+      flags: [
+        {
+          code: "P2P_PAYMENT_REQUEST",
+          severity: "danger",
+          title: "Zelle",
+          detail: "Scam pattern.",
+        },
+      ],
+      verdict: {
+        tone: "stop",
+        headline: "Do not pay anything yet",
+        summary: "Stop.",
+      },
     };
     const fair: Analysis = {
       ...analysis,
       terms: { ...analysis.terms, fees: [] },
       cost: { ...analysis.cost, recurringFees: 0, trueMonthlyCost: 145000 },
     };
-    const model: WinnerSentenceModel & { describe: ReturnType<typeof vi.fn> } = {
-      describe: vi.fn(async () => "The true monthly cost is $1,450."),
-    };
+    const model: WinnerSentenceModel & { describe: ReturnType<typeof vi.fn> } =
+      {
+        describe: vi.fn(async () => "The true monthly cost is $1,450."),
+      };
 
     const result = await handleRecommendRequest(
       {
