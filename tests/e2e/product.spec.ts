@@ -112,13 +112,16 @@ test("file picker, text upload, unsupported files, corrupt files and empty input
     mimeType: "application/octet-stream",
     buffer: Buffer.from("test"),
   });
-  await expect(page.getByRole("alert")).toContainText("PDF or .txt");
+  await expect(page.locator('p[role="alert"]')).toContainText("PDF or .txt");
   await page.getByLabel("Lease document").setInputFiles({
     name: "broken.pdf",
     mimeType: "application/pdf",
     buffer: Buffer.from("broken pdf"),
   });
-  await expect(page.getByRole("alert")).toBeVisible();
+  await expect(page.locator('p[role="alert"]')).toBeVisible();
+  await expect(page.locator('p[role="alert"]')).not.toContainText(
+    "Choose a PDF or .txt",
+  );
   await page.getByLabel("Lease document").setInputFiles({
     name: "lease.txt",
     mimeType: "text/plain",
@@ -206,10 +209,12 @@ test("two independently analyzed leases are compared and open the correct report
   }
   await page.goto("/compare");
   await expect(
-    page.getByRole("heading", {
-      name: "123 Low St, Columbus, OH 43201",
-      exact: true,
-    }).first(),
+    page
+      .getByRole("heading", {
+        name: "123 Low St, Columbus, OH 43201",
+        exact: true,
+      })
+      .first(),
   ).toBeVisible();
   await page
     .getByRole("button", { name: "Open this one", exact: true })

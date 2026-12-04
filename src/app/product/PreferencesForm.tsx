@@ -69,78 +69,80 @@ export function PreferencesForm() {
       onSubmit={(e) => void save(e)}
       className="flex max-w-2xl flex-col gap-5 rounded-xl border bg-white p-6"
     >
-      <label className="flex flex-col gap-2">
-        Maximum monthly rent ($)
-        <input
-          required
-          type="number"
-          min="1"
-          max="100000"
-          value={value.budget}
-          onChange={(e) =>
-            setValue({ ...value, budget: Number(e.target.value) })
-          }
-          className="rounded-md border p-2"
-        />
-      </label>
-      <div className="flex flex-col gap-2">
-        <label htmlFor="preferred-bedrooms">Bedrooms</label>
-        <select
-          id="preferred-bedrooms"
-          value={value.bedrooms ?? ""}
-          onChange={(e) =>
-            setValue({
-              ...value,
-              bedrooms: e.target.value === "" ? null : Number(e.target.value),
-            })
-          }
-          className="rounded-md border p-2"
-        >
-          <option value="">Any</option>
-          {[0, 1, 2, 3, 4, 5, 6].map((n) => (
-            <option key={n} value={n}>
-              {n === 0 ? "Studio" : n}
-            </option>
-          ))}
-        </select>
-      </div>
-      <label className="flex flex-col gap-2">
-        Maximum distance from OSU (miles)
-        <input
-          required
-          type="number"
-          min="0.1"
-          max="5"
-          step="0.1"
-          value={value.distanceMiles}
-          onChange={(e) =>
-            setValue({ ...value, distanceMiles: Number(e.target.value) })
-          }
-          className="rounded-md border p-2"
-        />
-      </label>
-      {(["pets", "parking", "furnished"] as const).map((k) => (
-        <label key={k} className="flex gap-3">
+      <fieldset disabled={!ready || pending} className="flex flex-col gap-5">
+        <label className="flex flex-col gap-2">
+          Maximum monthly rent ($)
           <input
-            type="checkbox"
-            checked={value[k]}
-            onChange={(e) => setValue({ ...value, [k]: e.target.checked })}
+            required
+            type="number"
+            min="1"
+            max="100000"
+            value={value.budget}
+            onChange={(e) =>
+              setValue({ ...value, budget: Number(e.target.value) })
+            }
+            className="rounded-md border p-2"
           />
-          {k === "pets"
-            ? "Pets allowed required"
-            : k === "parking"
-              ? "Parking required"
-              : "Furnished required"}
         </label>
-      ))}
-      <p className="text-sm text-muted-foreground">
-        Unknown amenities do not satisfy a required preference. Listing prices
-        are advertised rent. Lease fees can raise the total.
-      </p>
+        <div className="flex flex-col gap-2">
+          <label htmlFor="preferred-bedrooms">Bedrooms</label>
+          <select
+            id="preferred-bedrooms"
+            value={value.bedrooms ?? ""}
+            onChange={(e) =>
+              setValue({
+                ...value,
+                bedrooms: e.target.value === "" ? null : Number(e.target.value),
+              })
+            }
+            className="rounded-md border p-2"
+          >
+            <option value="">Any</option>
+            {[0, 1, 2, 3, 4, 5, 6].map((n) => (
+              <option key={n} value={n}>
+                {n === 0 ? "Studio" : n}
+              </option>
+            ))}
+          </select>
+        </div>
+        <label className="flex flex-col gap-2">
+          Maximum distance from OSU (miles)
+          <input
+            required
+            type="number"
+            min="0.1"
+            max="5"
+            step="0.1"
+            value={value.distanceMiles}
+            onChange={(e) =>
+              setValue({ ...value, distanceMiles: Number(e.target.value) })
+            }
+            className="rounded-md border p-2"
+          />
+        </label>
+        {(["pets", "parking", "furnished"] as const).map((k) => (
+          <label key={k} className="flex gap-3">
+            <input
+              type="checkbox"
+              checked={value[k]}
+              onChange={(e) => setValue({ ...value, [k]: e.target.checked })}
+            />
+            {k === "pets"
+              ? "Pets allowed required"
+              : k === "parking"
+                ? "Parking required"
+                : "Furnished required"}
+          </label>
+        ))}
+        <p className="text-sm text-muted-foreground">
+          Unknown amenities do not satisfy a required preference. Listing prices
+          are advertised rent. Lease fees can raise the total.
+        </p>
+      </fieldset>
       <Button type="submit" disabled={pending || !ready}>
         {pending ? "Saving…" : "Save preferences"}
       </Button>
-      <p role="status">{note}</p>
+      <p role="status">{ready ? note : "Loading your preferences…"}</p>
       <Link href="/recommendations" className="text-primary">
         See matching listings →
       </Link>
